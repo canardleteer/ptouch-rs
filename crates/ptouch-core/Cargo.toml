@@ -16,6 +16,7 @@ default = []
 bluetooth = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-io-bluetooth"]
 
 [dependencies]
+ptouch-tape = { path = "../ptouch-tape" }
 # vendored: statically compile libusb from source so release binaries carry no
 # external libusb dependency (self-contained .app / AppImage / .exe).
 rusb = { version = "0.9", features = ["vendored"] }

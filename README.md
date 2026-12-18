@@ -987,7 +987,8 @@ version, tape type/width and `ptouch doctor --json` output.
 
 ```
 crates/
-  ptouch-core/    -- USB transport, protocol, device/tape tables
+  ptouch-tape/    -- Tape widths and printable areas by resolution
+  ptouch-core/    -- USB transport, protocol, device-specific tape profiles
   ptouch-render/  -- Bitmap, text rendering, image loading, raster
   ptouch-cli/     -- CLI binary
   ptouch-gui/     -- GUI binary (egui)
@@ -1024,6 +1025,7 @@ Per-directory licensing (each source file carries an SPDX header):
 | Path | License | Notes |
 |------|---------|-------|
 | `crates/ptouch-core/` | GPL-3.0-or-later | Device table, flags, status protocol, command construction. Derived from ptouch-print. |
+| `crates/ptouch-tape/src/lib.rs` | GPL-3.0-or-later | Tape tables shared by the printer and renderer. Derived from ptouch-print. |
 | `crates/ptouch-render/src/raster.rs` | GPL-3.0-or-later | Raster bit-packing. Derived from ptouch-print. |
 | `crates/ptouch-render/` (other files) | MIT | Bitmap, text, image loading, composition. Original work. |
 | `crates/ptouch-cli/` | MIT | Original work. |

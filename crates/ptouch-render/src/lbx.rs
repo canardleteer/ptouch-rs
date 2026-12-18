@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use flate2::read::DeflateDecoder;
 use image::{DynamicImage, GenericImageView, ImageEncoder, RgbaImage};
+use ptouch_tape::{TapeInfo, supported_tapes};
 use roxmltree::{Document as XmlDocument, Node};
 
 use crate::{
@@ -1562,8 +1563,8 @@ fn normalize_newlines(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-fn snap_tape_width(requested_mm: f64, warnings: &mut Vec<String>) -> ptouch_core::tape::TapeInfo {
-    let supported = ptouch_core::tape::supported_tapes(180);
+fn snap_tape_width(requested_mm: f64, warnings: &mut Vec<String>) -> TapeInfo {
+    let supported = supported_tapes(180);
     let best = supported
         .iter()
         .copied()
@@ -1572,7 +1573,7 @@ fn snap_tape_width(requested_mm: f64, warnings: &mut Vec<String>) -> ptouch_core
             let db = (f64::from(b.width_mm) - requested_mm).abs();
             da.total_cmp(&db)
         })
-        .unwrap_or(ptouch_core::tape::TapeInfo {
+        .unwrap_or(TapeInfo {
             width_mm: 24,
             pixels: 128,
             margin_mm: 3.0,

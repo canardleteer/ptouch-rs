@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "ptouch-tape"
+description = "Brother P-Touch tape widths and printable areas by resolution"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
