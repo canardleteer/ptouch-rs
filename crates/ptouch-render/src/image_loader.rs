@@ -17,6 +17,8 @@ use image::{DynamicImage, GrayImage};
 use crate::Result;
 use crate::bitmap::LabelBitmap;
 
+pub(crate) type SvgFonts = std::sync::Arc<resvg::usvg::fontdb::Database>;
+
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
@@ -87,8 +89,16 @@ pub fn load_image(path: &Path, options: &ImageLoadOptions) -> Result<LabelBitmap
 /// checked first; XML and gzip data are parsed as SVG/SVGZ without requiring
 /// the original path, so embedded layout images remain self-contained.
 pub fn load_image_from_reader<R: Read>(
+    reader: R,
+    options: &ImageLoadOptions,
+) -> Result<LabelBitmap> {
+    load_image_with_fonts(reader, options, None)
+}
+
+pub(crate) fn load_image_with_fonts<R: Read>(
     mut reader: R,
     options: &ImageLoadOptions,
+    fonts: Option<&SvgFonts>,
 ) -> Result<LabelBitmap> {
     let mut buf = Vec::new();
     reader.read_to_end(&mut buf)?;
@@ -105,7 +115,7 @@ pub fn load_image_from_reader<R: Read>(
     {
         // Let the XML parser validate the root element, declarations and
         // comments; searching for an <svg substring could misclassify data.
-        render_svg_data(&buf, options.target_height)?
+        render_svg_data_with_alpha(&buf, options.target_height, false, fonts)?
     } else {
         image::ImageReader::new(std::io::Cursor::new(&buf))
             .with_guessed_format()?
@@ -124,6 +134,14 @@ pub fn load_layer_from_reader<R: Read>(
     reader: R,
     options: &ImageLoadOptions,
 ) -> Result<crate::surface::RasterLayer> {
+    load_layer_with_fonts(reader, options, None)
+}
+
+pub(crate) fn load_layer_with_fonts<R: Read>(
+    reader: R,
+    options: &ImageLoadOptions,
+    fonts: Option<&SvgFonts>,
+) -> Result<crate::surface::RasterLayer> {
     const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024;
     let mut bytes = Vec::new();
     reader.take(MAX_INPUT_BYTES + 1).read_to_end(&mut bytes)?;
@@ -137,14 +155,14 @@ pub fn load_layer_from_reader<R: Read>(
         decode_layer_raster(&bytes, Some(format))?
     } else if bytes.starts_with(&[0x1f, 0x8b]) {
         let svg = decompress_layer_svgz(&bytes, MAX_INPUT_BYTES)?;
-        render_svg_data_with_alpha(&svg, options.target_height, true)?
+        render_svg_data_with_alpha(&svg, options.target_height, true, fonts)?
     } else if bytes
         .strip_prefix(&[0xef, 0xbb, 0xbf])
         .unwrap_or(&bytes)
         .trim_ascii_start()
         .starts_with(b"<")
     {
-        render_svg_data_with_alpha(&bytes, options.target_height, true)?
+        render_svg_data_with_alpha(&bytes, options.target_height, true, fonts)?
     } else {
         decode_layer_raster(&bytes, None)?
     };
@@ -231,13 +249,14 @@ fn load_svg_file(path: &Path, target_height: Option<u32>) -> Result<DynamicImage
 
 /// Render SVG data bytes to a `DynamicImage`.
 fn render_svg_data(data: &[u8], target_height: Option<u32>) -> Result<DynamicImage> {
-    render_svg_data_with_alpha(data, target_height, false)
+    render_svg_data_with_alpha(data, target_height, false, None)
 }
 
 fn render_svg_data_with_alpha(
     data: &[u8],
     target_height: Option<u32>,
     preserve_alpha: bool,
+    fonts: Option<&SvgFonts>,
 ) -> Result<DynamicImage> {
     use resvg::tiny_skia;
     use resvg::usvg;
@@ -247,8 +266,14 @@ fn render_svg_data_with_alpha(
         ..usvg::Options::default()
     };
 
-    let fontdb = std::sync::Arc::make_mut(&mut opt.fontdb);
-    fontdb.load_system_fonts();
+    if let Some(fonts) = fonts {
+        opt.fontdb = fonts.clone();
+        opt.font_family = fonts
+            .family_name(&usvg::fontdb::Family::SansSerif)
+            .to_owned();
+    } else {
+        opt.fontdb_mut().load_system_fonts();
+    }
 
     let tree = if preserve_alpha {
         // The alpha entry point already expanded SVGZ within its byte budget.

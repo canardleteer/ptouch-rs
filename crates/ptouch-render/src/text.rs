@@ -3,8 +3,10 @@
 
 //! Text rendering using cosmic-text.
 //!
-//! Renders multi-line text into a [`LabelBitmap`] using system fonts.
+//! Renders multi-line text into a [`LabelBitmap`] using system or supplied fonts.
 //! Supports auto-sizing, alignment, and font selection.
+
+use std::sync::Arc;
 
 use cosmic_text::{
     Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap,
@@ -107,6 +109,7 @@ impl TextEffect {
 pub struct TextRenderer {
     font_system: FontSystem,
     swash_cache: SwashCache,
+    pub(crate) svg_fonts: Option<crate::image_loader::SvgFonts>,
 }
 
 impl Default for TextRenderer {
@@ -121,7 +124,49 @@ impl TextRenderer {
         Self {
             font_system: FontSystem::new(),
             swash_cache: SwashCache::new(),
+            svg_fonts: None,
         }
+    }
+
+    /// Use a font file supplied in memory, without enumerating system fonts.
+    /// The first face's family is the fallback for label and embedded SVG text.
+    pub fn with_font_bytes(bytes: Vec<u8>) -> Result<Self> {
+        use cosmic_text::fontdb;
+        use resvg::usvg::fontdb as svg;
+
+        // cosmic-text and usvg use different fontdb versions. Share the bytes.
+        let bytes = Arc::new(bytes);
+        let mut db = fontdb::Database::new();
+        db.load_font_source(fontdb::Source::Binary(bytes.clone()));
+        let invalid = || RenderError::Text("font contains no usable face".into());
+        let face = db.faces().next().ok_or_else(invalid)?;
+        let (id, weight) = (face.id, face.weight);
+        let family = face.families.first().ok_or_else(invalid)?.0.clone();
+        db.set_sans_serif_family(&family);
+        let mut font_system = FontSystem::new_with_locale_and_db("en-US".into(), db);
+        font_system.get_font(id, weight).ok_or_else(invalid)?;
+
+        let mut svg_fonts = svg::Database::new();
+        if svg_fonts
+            .load_font_source(svg::Source::Binary(bytes))
+            .is_empty()
+        {
+            return Err(invalid());
+        }
+        svg_fonts.set_sans_serif_family(family);
+        Ok(Self {
+            font_system,
+            swash_cache: SwashCache::new(),
+            svg_fonts: Some(Arc::new(svg_fonts)),
+        })
+    }
+
+    fn check_fonts(&self) -> Result<()> {
+        // cosmic-text requires a default face before shaping any text.
+        if self.font_system.db().is_empty() {
+            return Err(RenderError::Text("no fonts available".into()));
+        }
+        Ok(())
     }
 
     /// Render a complete, unwrapped text block without tape-height clipping.
@@ -167,6 +212,7 @@ impl TextRenderer {
         if text.trim().is_empty() {
             return Ok(LabelBitmap::new(1, 1));
         }
+        self.check_fonts()?;
         let family = if font_name.is_empty() {
             Family::SansSerif
         } else {
@@ -480,16 +526,10 @@ impl TextRenderer {
 
     #[cfg(test)]
     pub(crate) fn with_test_font() -> Self {
-        let mut db = cosmic_text::fontdb::Database::new();
-        db.load_font_data(
+        Self::with_font_bytes(
             include_bytes!("../../ptouch-gui/assets/fonts/DroidSansFallback.ttf").to_vec(),
-        );
-        db.set_sans_serif_family("Droid Sans Fallback");
-        let font_system = FontSystem::new_with_locale_and_db("en-US".into(), db);
-        Self {
-            font_system,
-            swash_cache: SwashCache::new(),
-        }
+        )
+        .unwrap()
     }
 
     /// Render one or more lines of text into a [`LabelBitmap`].
@@ -546,6 +586,7 @@ impl TextRenderer {
         let line_height = (font_size * 1.2).ceil();
         let metrics = Metrics::new(font_size, line_height);
 
+        self.check_fonts()?;
         let family = if font_name.is_empty() {
             Family::SansSerif
         } else {
@@ -837,6 +878,31 @@ fn apply_text_effect(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reject_invalid_or_missing_fonts_before_shaping() {
+        for bytes in [Vec::new(), b"not a font".to_vec()] {
+            assert!(matches!(
+                TextRenderer::with_font_bytes(bytes),
+                Err(RenderError::Text(_))
+            ));
+        }
+        let mut renderer = TextRenderer {
+            font_system: FontSystem::new_with_locale_and_db("en-US".into(), Default::default()),
+            swash_cache: SwashCache::new(),
+            svg_fonts: None,
+        };
+        assert!(
+            renderer
+                .render_text(&["A"], 64, "", None, 0, TextAlign::Left)
+                .is_err()
+        );
+        assert!(
+            renderer
+                .render_unbounded("A", "", 16.0, TextAlign::Left, 1.2)
+                .is_err()
+        );
+    }
 
     #[test]
     fn test_text_align_conversion() {

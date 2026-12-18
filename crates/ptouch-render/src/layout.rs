@@ -1000,9 +1000,10 @@ fn render_object_content(
             let decoded = if bitmap.is_some() && coverage.is_some() {
                 None
             } else {
-                Some(image_loader::load_layer_from_reader(
+                Some(image_loader::load_layer_with_fonts(
                     Cursor::new(image_data),
                     &ImageLoadOptions::default(),
+                    renderer.svg_fonts.as_ref(),
                 )?)
             };
             let ink = decoded
@@ -1030,9 +1031,10 @@ fn render_object_content(
         } => {
             let source = match bitmap {
                 Some(bitmap) => Cow::Borrowed(bitmap),
-                None if !image_data.is_empty() => Cow::Owned(image_loader::load_image_from_reader(
+                None if !image_data.is_empty() => Cow::Owned(image_loader::load_image_with_fonts(
                     Cursor::new(image_data),
                     &ImageLoadOptions::default(),
+                    renderer.svg_fonts.as_ref(),
                 )?),
                 None => return Err(RenderError::Layout("image object has no image data".into())),
             };

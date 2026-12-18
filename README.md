@@ -994,6 +994,12 @@ crates/
   ptouch-gui/     -- GUI binary (egui)
 ```
 
+Rust applications can use `ptouch-render` without the printer drivers.
+For the same font on every host, pass the font file to
+`TextRenderer::with_font_bytes` and load the layout with
+`LabelDocument::from_toml_str_with_renderer`. This also supplies the font
+for embedded SVG text.
+
 ## Protocol References
 
 The protocol and device layer is derived from ptouch-print (see License

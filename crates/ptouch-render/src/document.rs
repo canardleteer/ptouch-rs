@@ -101,6 +101,15 @@ impl LabelDocument {
     /// Rejects an unsupported format version and decodes every embedded image
     /// into its render cache, so the returned document is ready to render.
     pub fn from_toml_str(text: &str) -> Result<Self> {
+        Self::parse(text, None)
+    }
+
+    /// Parse a layout using the renderer's fonts for text in embedded SVGs.
+    pub fn from_toml_str_with_renderer(text: &str, renderer: &TextRenderer) -> Result<Self> {
+        Self::parse(text, renderer.svg_fonts.as_ref())
+    }
+
+    fn parse(text: &str, fonts: Option<&image_loader::SvgFonts>) -> Result<Self> {
         let mut doc: LabelDocument = toml::from_str(text)?;
         if doc.version == 0 || doc.version > DOCUMENT_VERSION {
             return Err(RenderError::Layout(format!(
@@ -158,7 +167,7 @@ impl LabelDocument {
         }
         crate::sequence::validate(&doc.elements, doc.version)?;
         crate::scene::validate(&doc.elements, doc.version)?;
-        doc.decode_image_caches()?;
+        doc.decode_images(fonts)?;
         Ok(doc)
     }
 
@@ -186,6 +195,10 @@ impl LabelDocument {
     /// Returns an error if any embedded image cannot be decoded, so a corrupt
     /// layout fails loudly rather than rendering blank.
     pub fn decode_image_caches(&mut self) -> Result<()> {
+        self.decode_images(None)
+    }
+
+    fn decode_images(&mut self, fonts: Option<&image_loader::SvgFonts>) -> Result<()> {
         for element in &mut self.elements {
             if let Some(LabelObject {
                 content:
@@ -200,9 +213,10 @@ impl LabelDocument {
             }) = element.as_object_mut()
             {
                 if coverage.is_none() {
-                    let layer = image_loader::load_layer_from_reader(
+                    let layer = image_loader::load_layer_with_fonts(
                         Cursor::new(image_data.as_slice()),
                         &ImageLoadOptions::default(),
+                        fonts,
                     )?;
                     *bitmap = Some(layer.ink);
                     *coverage = layer.coverage.map(Box::new);
@@ -213,9 +227,10 @@ impl LabelDocument {
                 && bitmap.is_none()
                 && !image_data.is_empty()
             {
-                let decoded = image_loader::load_image_from_reader(
+                let decoded = image_loader::load_image_with_fonts(
                     Cursor::new(image_data.as_slice()),
                     &ImageLoadOptions::default(),
+                    fonts,
                 )?;
                 *bitmap = Some(decoded);
             }
@@ -1047,6 +1062,7 @@ pub fn render_elements(
                 *rotation,
                 *target_height,
                 tape_width_px,
+                renderer.svg_fonts.as_ref(),
             ) {
                 Some(seg) => seg.mirrored(*flip_h, *flip_v),
                 None => continue,
@@ -1133,13 +1149,15 @@ fn render_image_segment(
     rotation: f32,
     target_height: Option<u32>,
     tape_width_px: u32,
+    fonts: Option<&image_loader::SvgFonts>,
 ) -> Option<LabelBitmap> {
     let bmp = if let Some(bmp) = cached {
         bmp.clone()
     } else if !image_data.is_empty() {
-        match image_loader::load_image_from_reader(
+        match image_loader::load_image_with_fonts(
             Cursor::new(image_data),
             &ImageLoadOptions::default(),
+            fonts,
         ) {
             Ok(bmp) => bmp,
             Err(e) => {
@@ -1696,6 +1714,29 @@ mod tests {
                 LabelElement::CutMark,
                 LabelElement::Padding { pixels: 20 },
             ],
+        }
+    }
+
+    #[test]
+    fn embedded_svg_uses_the_supplied_font_with_and_without_alpha() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
+            <text x="4" y="32" font-size="28">中</text></svg>"#;
+        let mut renderer = TextRenderer::with_test_font();
+        let mut doc = sample_document();
+        for alpha in [false, true] {
+            let mut object =
+                LabelObject::image_from_bytes(None, svg.as_bytes().to_vec(), TextBox::default());
+            if let ObjectContent::Image { preserve_alpha, .. } = &mut object.content {
+                *preserve_alpha = alpha;
+            }
+            doc.elements = vec![LabelElement::Object(object)];
+            let layout = doc.to_toml_string().unwrap();
+            let parsed = LabelDocument::from_toml_str_with_renderer(&layout, &renderer).unwrap();
+            let bitmap = render_document(&parsed, 76, 180, &mut renderer)
+                .unwrap()
+                .bitmap
+                .unwrap();
+            assert!(bitmap.data().iter().any(|&byte| byte != 0));
         }
     }
 
