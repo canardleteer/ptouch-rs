@@ -109,6 +109,7 @@ pub struct ContentGeometry {
 }
 
 /// Raster bounds at the requested output DPI, after whole-label mirroring.
+#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ElementBounds {
     pub element_index: usize,

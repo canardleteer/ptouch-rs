@@ -11,6 +11,10 @@ authors.workspace = true
 license = "MIT AND GPL-3.0-or-later"
 repository.workspace = true
 
+[features]
+default = []
+wasm = ["dep:wasm-bindgen"]
+
 [dependencies]
 ptouch-tape = { path = "../ptouch-tape" }
 image = { version = "0.25", default-features = false, features = ["default-formats"] }
@@ -28,3 +32,4 @@ unicode-segmentation = "1.13"
 barcoders = { version = "2.0", default-features = false, features = ["std"] }
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
 datamatrix = { version = "0.3", default-features = false }
+wasm-bindgen = { version = "0.2", optional = true }

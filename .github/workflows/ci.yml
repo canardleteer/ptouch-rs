@@ -83,6 +83,14 @@ jobs:
     - name: Run tests
       run: cargo test --workspace --locked --verbose --target ${{ matrix.target }}
 
+    - name: Build the WebAssembly renderer and test its bindings on the host
+      if: matrix.target == 'x86_64-unknown-linux-gnu'
+      run: |
+        rustup target add wasm32-unknown-unknown
+        cargo rustc -p ptouch-render --lib --release --locked --features wasm \
+          --target wasm32-unknown-unknown --crate-type cdylib
+        cargo test -p ptouch-render --lib --locked --features wasm --target ${{ matrix.target }} wasm::tests
+
     - name: Test optional Bluetooth feature
       run: |
         cargo test -p ptouch-core --features bluetooth --all-targets --locked --target ${{ matrix.target }}

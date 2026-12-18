@@ -138,6 +138,45 @@ aligning the inputs and using the overlay keeps the application on your
 system's package set. Updating your own nixpkgs can still introduce build
 changes; retain your lock file for reproducible builds.
 
+### WebAssembly renderer
+
+The optional `wasm` feature on `ptouch-render` exposes JavaScript bindings
+for browser previews. USB and Bluetooth printing stay in the native apps.
+Use the `wasm-bindgen-cli` version matching `wasm-bindgen` in `Cargo.lock`.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.127 --locked
+cargo rustc -p ptouch-render --lib --release --locked --features wasm \
+  --target wasm32-unknown-unknown --crate-type cdylib
+wasm-bindgen --target web --out-dir target/web \
+  target/wasm32-unknown-unknown/release/ptouch_render.wasm
+```
+
+Serve the files in `target/web` together. Given a font file as a `Uint8Array`,
+a `.ptl` string and a canvas, this renders a 76-dot preview at 180 dpi.
+Use the same font file and family name as the native app for matching text.
+
+```js
+import init, { Renderer } from "./ptouch_render.js";
+
+await init();
+const renderer = new Renderer(fontBytes);
+const layout = renderer.parse(ptl);
+const preview = renderer.render(layout, 76, 180);
+canvas.width = preview.width;
+canvas.height = preview.height;
+const image = new ImageData(preview.rgba(), preview.width, preview.height);
+canvas.getContext("2d").putImageData(image, 0, 0);
+preview.free();
+layout.free();
+renderer.free();
+```
+
+Use `layout.setValue(name, value)` to fill templates before rendering.
+The generated `ptouch_render.d.ts` also covers `Layout.fromLbx`,
+`renderer.renderImage`, element bounds, diagnostics and raster export.
+
 ## PT-P300BT Bluetooth (macOS)
 
 The macOS CLI can use the native RFCOMM backend for an already-paired PT-P300BT.
