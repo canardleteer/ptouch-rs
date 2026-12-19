@@ -15,6 +15,10 @@ repository.workspace = true
 default = []
 wasm = ["dep:wasm-bindgen"]
 
+[[example]]
+name = "wasm-demo-references"
+path = "../../demo/wasm/native.rs"
+
 [dependencies]
 ptouch-tape = { path = "../ptouch-tape" }
 image = { version = "0.25", default-features = false, features = ["default-formats"] }

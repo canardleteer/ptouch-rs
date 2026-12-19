@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>P-touch · Render lab</title>
+  <style>@@STYLE@@</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">▤</span><strong>P-touch</strong><span class="divider">/</span>Render lab</div>
+    <span class="offline"><span aria-hidden="true">●</span> Runs offline</span>
+  </header>
+  <main>
+    <section class="intro">
+      <div><p class="eyebrow">WASM RENDERER DEMO</p><h1>A small label. Every pixel.</h1><p>Explore a layout, change its values, and compare it with native Rust output.</p></div>
+      <button id="open-file" class="primary" disabled>Open a file <span aria-hidden="true">↗</span></button>
+      <input id="file-input" type="file" multiple hidden accept=".ptl,.lbx,.png,.jpg,.jpeg,.gif,.bmp,.tif,.tiff,.webp,.svg,.avif,.ico,.ttf,.otf,.ttc">
+    </section>
+    <section aria-label="Example layouts" class="samples" id="samples"></section>
+    <div class="workbench">
+      <aside class="controls" aria-label="Rendering controls">
+        <div class="panel-heading"><h2>Layout controls</h2><button id="reset" class="text-button" disabled>Reset sample</button></div>
+        <label for="preset">Output preset</label>
+        <select id="preset" disabled></select>
+        <div class="two-columns">
+          <div><label for="height">Printable dots</label><input id="height" type="number" min="1" max="4096" step="1" value="76" disabled></div>
+          <div><label for="dpi">DPI</label><input id="dpi" type="number" min="1" max="65535" step="1" value="180" disabled></div>
+        </div>
+        <section class="control-section"><h3>Template values</h3><div id="fields"><p class="muted">Loading renderer…</p></div></section>
+        <section class="control-section"><h3>Font</h3><p id="font-name" class="file-name">DejaVuSans.ttf</p><div class="button-pair"><button id="load-font" disabled>Replace font</button><button id="reset-font" class="text-button" disabled>Use default</button></div><input id="font-input" type="file" hidden accept=".ttf,.otf,.ttc"><p class="hint">The same font bytes are used for the bundled native references.</p></section>
+        <details id="source-details" class="control-section"><summary>Edit .ptl source</summary><label for="source" class="sr-only">Layout source</label><textarea id="source" rows="14" spellcheck="false" disabled></textarea><p class="hint">Changes render automatically. Reset the sample to restore its source and values.</p></details>
+      </aside>
+      <section class="workspace" aria-label="Label preview">
+        <div class="preview-toolbar">
+          <div class="modes" role="group" aria-label="Preview mode"><button data-mode="wasm" aria-pressed="true">WASM</button><button data-mode="compare" aria-pressed="false">Compare</button><button data-mode="difference" aria-pressed="false">Difference</button></div>
+          <div class="zoom-tools"><label for="zoom">Zoom</label><select id="zoom"><option value="fit">Fit to window</option><option value="1">Actual pixels · 1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="8">8×</option></select><output id="zoom-value"></output></div>
+        </div>
+        <div class="preview-heading"><h2 id="layout-name">Loading renderer…</h2><span id="source-kind" class="tag">.ptl</span></div>
+        <div id="stage" class="stage" tabindex="0" aria-label="Scrollable label preview; drop a file here">
+          <div id="stage-content" class="stage-content">
+            <figure id="wasm-row" hidden><figcaption>WASM <span>live browser rendering</span></figcaption><div class="paper"><canvas id="wasm-canvas" aria-label="WASM rendered label"></canvas><canvas id="wasm-outlines" class="outlines" aria-hidden="true"></canvas></div></figure>
+            <figure id="native-row" hidden><figcaption>NATIVE <span>precomputed Rust reference</span></figcaption><div class="paper"><canvas id="native-canvas" aria-label="Native rendered label"></canvas><canvas id="native-outlines" class="outlines" aria-hidden="true"></canvas></div></figure>
+            <figure id="difference-row" hidden><figcaption>DIFFERENCE <span>pink marks differing pixels; gray shows matching ink</span></figcaption><div class="paper"><canvas id="difference-canvas" aria-label="Pixel differences"></canvas></div></figure>
+            <p id="empty-state" class="empty-state" role="status">Preparing the embedded renderer…</p>
+          </div>
+        </div>
+        <div class="preview-footer"><label class="checkbox"><input id="outlines" type="checkbox"> Element outlines</label><p id="comparison-result" role="status" data-state="loading">Loading native references…</p></div>
+        <div class="metrics" aria-live="polite"><div><span>PIXEL SIZE</span><strong id="pixels">—</strong></div><div><span>PHYSICAL SIZE</span><strong id="physical">—</strong></div><div><span>ELEMENTS</span><strong id="element-count">—</strong></div><button id="download" disabled>Download PNG <span aria-hidden="true">↓</span></button></div>
+        <div class="diagnostics"><h3>Rendering notes</h3><p id="reference-detail" class="muted">References cover all four output presets for each original sample.</p><p id="error" role="alert" hidden></p><ul id="diagnostics"></ul><p id="file-message" role="status"></p></div>
+      </section>
+    </div>
+    <footer class="page-footer"><span>Drop a .ptl, .lbx, image or font anywhere to open it. Files stay in this browser.</span><details><summary>About &amp; licenses</summary><p>Browser previews use ptouch-render via wasm-bindgen. Native references are generated independently from the public Rust API, using the embedded font. PNGs contain the rendered pixels without editor outlines. Physical sizes describe the printable area.</p><pre id="licenses"></pre></details></footer>
+  </main>
+  <script id="demo-data" type="application/json">@@BUNDLE@@</script>
+  <script>@@BINDINGS@@</script>
+  <script>@@APP@@</script>
+</body>
+</html>

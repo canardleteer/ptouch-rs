@@ -177,6 +177,12 @@ Use `layout.setValue(name, value)` to fill templates before rendering.
 The generated `ptouch_render.d.ts` also covers `Layout.fromLbx`,
 `renderer.renderImage`, element bounds, diagnostics and raster export.
 
+For a standalone comparison page, run `python3 demo/wasm/build.py` and open
+`target/wasm-demo/index.html` directly in Firefox. It embeds the renderer,
+font, four samples and native references, and works offline without a server
+or Node.js. See [the demo instructions](demo/wasm/README.md) for controls,
+build prerequisites and browser verification.
+
 ## PT-P300BT Bluetooth (macOS)
 
 The macOS CLI can use the native RFCOMM backend for an already-paired PT-P300BT.
