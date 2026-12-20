@@ -7,6 +7,20 @@
 
 use cosmic_text::FontSystem;
 
+/// CJK fallback shared by the GUI and in-memory label renderers (Apache-2.0).
+pub const CJK_FALLBACK_FONT: &[u8] = include_bytes!("../assets/fonts/DroidSansFallback.ttf");
+
+/// Monochrome emoji fallback shared by the GUI and label renderers (OFL-1.1).
+pub const EMOJI_FALLBACK_FONT: &[u8] = include_bytes!("../assets/fonts/NotoEmoji.ttf");
+
+/// Copyright notices and licenses for the unmodified bundled fallback fonts.
+pub const BUNDLED_FONT_LICENSES: &str = concat!(
+    "Droid Sans Fallback\n\n",
+    include_str!("../assets/fonts/DroidSansFallback-Apache2.0.txt"),
+    "\n\nNoto Emoji\n\n",
+    include_str!("../assets/fonts/NotoEmoji-OFL.txt"),
+);
+
 /// Load a system face for a GUI editing adapter. Printing still uses cosmic-text.
 pub fn face_data(name: &str, bold: bool, italic: bool) -> Option<(Vec<u8>, u32)> {
     let fonts = FontSystem::new();

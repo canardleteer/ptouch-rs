@@ -609,14 +609,14 @@ fn setup_fallback_fonts(ctx: &egui::Context) {
     // CJK fallback (DroidSansFallback, Apache-2.0)
     ctx.add_font(FontInsert {
         name: "cjk_fallback".into(),
-        data: egui::FontData::from_static(include_bytes!("../assets/fonts/DroidSansFallback.ttf")),
+        data: egui::FontData::from_static(ptouch_render::font::CJK_FALLBACK_FONT),
         families: lowest_both.clone(),
     });
 
     // Emoji fallback (NotoEmoji, OFL-1.1)
     ctx.add_font(FontInsert {
         name: "emoji_fallback".into(),
-        data: egui::FontData::from_static(include_bytes!("../assets/fonts/NotoEmoji.ttf")),
+        data: egui::FontData::from_static(ptouch_render::font::EMOJI_FALLBACK_FONT),
         families: lowest_both,
     });
 }

@@ -131,6 +131,22 @@ impl TextRenderer {
     /// Use a font file supplied in memory, without enumerating system fonts.
     /// The first face's family is the fallback for label and embedded SVG text.
     pub fn with_font_bytes(bytes: Vec<u8>) -> Result<Self> {
+        Self::with_font_fallbacks(bytes, &[])
+    }
+
+    /// Use a supplied primary font plus the GUI's bundled CJK and emoji fonts.
+    /// No system fonts are loaded. All three fonts are available to label and SVG text.
+    pub fn with_bundled_fallbacks(bytes: Vec<u8>) -> Result<Self> {
+        Self::with_font_fallbacks(
+            bytes,
+            &[
+                crate::font::CJK_FALLBACK_FONT,
+                crate::font::EMOJI_FALLBACK_FONT,
+            ],
+        )
+    }
+
+    fn with_font_fallbacks(bytes: Vec<u8>, fallbacks: &[&[u8]]) -> Result<Self> {
         use cosmic_text::fontdb;
         use resvg::usvg::fontdb as svg;
 
@@ -143,8 +159,6 @@ impl TextRenderer {
         let (id, weight) = (face.id, face.weight);
         let family = face.families.first().ok_or_else(invalid)?.0.clone();
         db.set_sans_serif_family(&family);
-        let mut font_system = FontSystem::new_with_locale_and_db("en-US".into(), db);
-        font_system.get_font(id, weight).ok_or_else(invalid)?;
 
         let mut svg_fonts = svg::Database::new();
         if svg_fonts
@@ -153,12 +167,45 @@ impl TextRenderer {
         {
             return Err(invalid());
         }
+        for fallback in fallbacks {
+            let bytes = Arc::new(fallback.to_vec());
+            if db
+                .load_font_source(fontdb::Source::Binary(bytes.clone()))
+                .is_empty()
+                || svg_fonts
+                    .load_font_source(svg::Source::Binary(bytes))
+                    .is_empty()
+            {
+                return Err(invalid());
+            }
+        }
+        let mut font_system = FontSystem::new_with_locale_and_db("en-US".into(), db);
+        font_system.get_font(id, weight).ok_or_else(invalid)?;
+        // usvg appends the generic serif family when an SVG's requested
+        // family is unavailable. Keep that fallback on the supplied primary.
+        svg_fonts.set_serif_family(&family);
         svg_fonts.set_sans_serif_family(family);
         Ok(Self {
             font_system,
             swash_cache: SwashCache::new(),
             svg_fonts: Some(Arc::new(svg_fonts)),
         })
+    }
+
+    fn family<'a>(&self, name: &'a str) -> Family<'a> {
+        // In-memory renderers have an explicit primary font. An unavailable
+        // family must use it before trying CJK/emoji fallback faces.
+        let available = self.svg_fonts.is_none()
+            || self.font_system.db().faces().any(|face| {
+                face.families
+                    .iter()
+                    .any(|(family, _)| family.eq_ignore_ascii_case(name))
+            });
+        if name.is_empty() || !available {
+            Family::SansSerif
+        } else {
+            Family::Name(name)
+        }
     }
 
     fn check_fonts(&self) -> Result<()> {
@@ -213,11 +260,7 @@ impl TextRenderer {
             return Ok(LabelBitmap::new(1, 1));
         }
         self.check_fonts()?;
-        let family = if font_name.is_empty() {
-            Family::SansSerif
-        } else {
-            Family::Name(font_name)
-        };
+        let family = self.family(font_name);
         let attrs = Attrs::new().family(family);
         let mut buffer = Buffer::new(
             &mut self.font_system,
@@ -235,7 +278,7 @@ impl TextRenderer {
             for (range, style) in &regions {
                 let mut attr = attrs.clone();
                 if let Some(name) = &style.font_name {
-                    attr = attr.family(Family::Name(name));
+                    attr = attr.family(self.family(name));
                 }
                 attr = attr
                     .weight(if style.bold {
@@ -526,10 +569,7 @@ impl TextRenderer {
 
     #[cfg(test)]
     pub(crate) fn with_test_font() -> Self {
-        Self::with_font_bytes(
-            include_bytes!("../../ptouch-gui/assets/fonts/DroidSansFallback.ttf").to_vec(),
-        )
-        .unwrap()
+        Self::with_font_bytes(crate::font::CJK_FALLBACK_FONT.to_vec()).unwrap()
     }
 
     /// Render one or more lines of text into a [`LabelBitmap`].
@@ -587,11 +627,7 @@ impl TextRenderer {
         let metrics = Metrics::new(font_size, line_height);
 
         self.check_fonts()?;
-        let family = if font_name.is_empty() {
-            Family::SansSerif
-        } else {
-            Family::Name(font_name)
-        };
+        let family = self.family(font_name);
         let attrs = Attrs::new().family(family);
         let cosmic_align = Some(align.to_cosmic());
 
@@ -883,7 +919,11 @@ mod tests {
     fn reject_invalid_or_missing_fonts_before_shaping() {
         for bytes in [Vec::new(), b"not a font".to_vec()] {
             assert!(matches!(
-                TextRenderer::with_font_bytes(bytes),
+                TextRenderer::with_font_bytes(bytes.clone()),
+                Err(RenderError::Text(_))
+            ));
+            assert!(matches!(
+                TextRenderer::with_bundled_fallbacks(bytes),
                 Err(RenderError::Text(_))
             ));
         }
@@ -902,6 +942,66 @@ mod tests {
                 .render_unbounded("A", "", 16.0, TextAlign::Left, 1.2)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn bundled_fallbacks_render_real_cjk_and_emoji_without_system_fonts() {
+        use crate::font::{CJK_FALLBACK_FONT, EMOJI_FALLBACK_FONT};
+
+        // Each primary font lacks the glyph that must come from the other font.
+        for (primary, fallback, family, text) in [
+            (EMOJI_FALLBACK_FONT, CJK_FALLBACK_FONT, "Noto Emoji", "中"),
+            (
+                CJK_FALLBACK_FONT,
+                EMOJI_FALLBACK_FONT,
+                "Droid Sans Fallback",
+                "🦀",
+            ),
+        ] {
+            let mut renderer = TextRenderer::with_bundled_fallbacks(primary.to_vec()).unwrap();
+            let mut reference = TextRenderer::with_font_bytes(fallback.to_vec()).unwrap();
+            let expected = reference
+                .render_unbounded(text, "", 32.0, TextAlign::Left, 1.2)
+                .unwrap();
+            assert!(expected.data().iter().any(|&byte| byte != 0));
+            let actual = renderer
+                .render_unbounded(text, family, 32.0, TextAlign::Left, 1.2)
+                .unwrap();
+            assert_eq!(actual, expected, "missing glyph {text} in {family}");
+        }
+    }
+
+    #[test]
+    fn unavailable_families_use_the_supplied_primary_font() {
+        let mut renderer =
+            TextRenderer::with_bundled_fallbacks(crate::font::EMOJI_FALLBACK_FONT.to_vec())
+                .unwrap();
+        let expected = renderer
+            .render_unbounded("123", "Noto Emoji", 32.0, TextAlign::Left, 1.2)
+            .unwrap();
+        let actual = renderer
+            .render_unbounded("123", "Unavailable family", 32.0, TextAlign::Left, 1.2)
+            .unwrap();
+        assert_eq!(actual, expected);
+        let styled = renderer
+            .render_unbounded_styled(
+                "123",
+                "Noto Emoji",
+                32.0,
+                TextAlign::Left,
+                1.2,
+                &[crate::styled_text::StyleSpan {
+                    start: 0,
+                    end: 3,
+                    style: crate::styled_text::TextStyle {
+                        font_name: Some("Unavailable family".into()),
+                        ..Default::default()
+                    },
+                }],
+                12.0,
+            )
+            .unwrap();
+        assert_eq!(styled, expected);
     }
 
     #[test]

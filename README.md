@@ -177,6 +177,13 @@ Use `layout.setValue(name, value)` to fill templates before rendering.
 The generated `ptouch_render.d.ts` also covers `Layout.fromLbx`,
 `renderer.renderImage`, element bounds, diagnostics and raster export.
 
+Every WASM `Renderer` also embeds the GUI's Droid Sans Fallback (CJK) and
+Noto Emoji fonts. They fill missing glyphs in the supplied primary font,
+including in standalone and embedded SVGs, without loading system fonts.
+Replacing the primary font retains both fallbacks. The primary font is still
+required for ordinary Latin text; the bundled fonts cover CJK and emoji.
+`Renderer.bundledFontLicenses()` returns their copyright notices and licenses.
+
 ## PT-P300BT Bluetooth (macOS)
 
 The macOS CLI can use the native RFCOMM backend for an already-paired PT-P300BT.
@@ -1038,6 +1045,8 @@ For the same font on every host, pass the font file to
 `TextRenderer::with_font_bytes` and load the layout with
 `LabelDocument::from_toml_str_with_renderer`. This also supplies the font
 for embedded SVG text.
+Use `TextRenderer::with_bundled_fallbacks` to additionally load the CJK and
+emoji fonts used by the WASM renderer and GUI editing interface.
 
 ## Protocol References
 
@@ -1072,7 +1081,9 @@ Per-directory licensing (each source file carries an SPDX header):
 | `crates/ptouch-core/` | GPL-3.0-or-later | Device table, flags, status protocol, command construction. Derived from ptouch-print. |
 | `crates/ptouch-tape/src/lib.rs` | GPL-3.0-or-later | Tape tables shared by the printer and renderer. Derived from ptouch-print. |
 | `crates/ptouch-render/src/raster.rs` | GPL-3.0-or-later | Raster bit-packing. Derived from ptouch-print. |
-| `crates/ptouch-render/` (other files) | MIT | Bitmap, text, image loading, composition. Original work. |
+| `crates/ptouch-render/assets/fonts/DroidSansFallback.ttf` | Apache-2.0 | Shared GUI and WASM CJK fallback; adjacent license file. |
+| `crates/ptouch-render/assets/fonts/NotoEmoji.ttf` | OFL-1.1 | Shared GUI and WASM emoji fallback; adjacent license file. |
+| `crates/ptouch-render/src/` (other files) | MIT | Bitmap, text, image loading, composition. Original work. |
 | `crates/ptouch-cli/` | MIT | Original work. |
 | `crates/ptouch-gui/` | MIT | Original work. |
 
