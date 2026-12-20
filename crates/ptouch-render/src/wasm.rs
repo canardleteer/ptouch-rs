@@ -5,11 +5,15 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use js_sys::{Array, Uint8Array};
 use wasm_bindgen::{Clamped, prelude::*};
 
 use crate::bitmap::LabelBitmap;
-use crate::document::{ElementBounds, LabelDocument, render_document};
+use crate::document::{
+    ElementBounds, LabelDocument, LabelElement, LabelObject, ObjectContent, render_document,
+};
 use crate::image_loader::{ImageLoadOptions, load_layer_with_fonts};
+use crate::layout::TextBox;
 use crate::lbx::{LbxImportOptions, import_lbx_bytes_with_options};
 use crate::raster::bitmap_to_raster_lines;
 use crate::text::TextRenderer;
@@ -27,21 +31,33 @@ pub struct Renderer {
     text: TextRenderer,
 }
 
-#[wasm_bindgen]
 impl Renderer {
-    /// Supply a primary font file as a Uint8Array. Bundled CJK and emoji fonts
-    /// remain available as fallbacks, including for text in SVG images.
-    #[wasm_bindgen(constructor)]
-    pub fn new(font: Vec<u8>) -> Result<Renderer> {
+    fn from_font_bytes(font: Vec<u8>, fallbacks: &[&[u8]]) -> Result<Self> {
         Ok(Self {
-            text: TextRenderer::with_bundled_fallbacks(font)?,
+            text: TextRenderer::with_font_fallbacks(font, fallbacks)?,
         })
     }
+}
 
-    /// Readable copyright notices and licenses for both embedded fallback fonts.
-    #[wasm_bindgen(js_name = bundledFontLicenses)]
-    pub fn bundled_font_licenses() -> String {
-        crate::font::BUNDLED_FONT_LICENSES.into()
+#[wasm_bindgen]
+impl Renderer {
+    /// Supply a primary font and optionally an array of fallback fonts,
+    /// each as a Uint8Array. The same fonts are used in labels and SVG images.
+    #[wasm_bindgen(constructor)]
+    pub fn new(font: Vec<u8>, fallback_fonts: Option<Array>) -> Result<Renderer> {
+        let mut bytes = Vec::new();
+        if let Some(fonts) = fallback_fonts {
+            if !Array::is_array(&fonts) {
+                return Err(RenderError::Text("fallback fonts must be an array".into()));
+            }
+            for value in fonts.iter() {
+                let font = value.dyn_into::<Uint8Array>().map_err(|_| {
+                    RenderError::Text("each fallback font must be a Uint8Array".into())
+                })?;
+                bytes.push(font.to_vec());
+            }
+        }
+        Self::from_font_bytes(font, &bytes.iter().map(Vec::as_slice).collect::<Vec<_>>())
     }
 
     /// Parse a .ptl string and decode embedded images with this renderer's font.
@@ -88,6 +104,77 @@ impl Renderer {
             diagnostics: Vec::new(),
         })
     }
+
+    /// Return a layout with an embedded image at a physical slot in design coordinates.
+    /// The original layout and its template values remain available for reuse.
+    #[wasm_bindgen(js_name = appendImage)]
+    pub fn append_image(
+        &self,
+        layout: &Layout,
+        bytes: Vec<u8>,
+        name: String,
+        x_mm: f64,
+        y_mm: f64,
+        height_mm: f64,
+    ) -> Result<Layout> {
+        if [x_mm, y_mm, height_mm]
+            .into_iter()
+            .any(|value| !value.is_finite() || value < 0.0)
+            || height_mm == 0.0
+        {
+            return Err(RenderError::Layout(
+                "image position must be finite and nonnegative, and height must be positive".into(),
+            ));
+        }
+        let layer = load_layer_with_fonts(
+            bytes.as_slice(),
+            &ImageLoadOptions::default(),
+            self.text.svg_fonts.as_ref(),
+        )?;
+        let width_mm = (f64::from(layer.ink.width()) / f64::from(layer.ink.height())) * height_mm;
+        if width_mm <= 0.0 || !(x_mm + width_mm).is_finite() || !(y_mm + height_mm).is_finite() {
+            return Err(RenderError::Layout(
+                "image frame dimensions overflow".into(),
+            ));
+        }
+
+        let mut document = layout.document.clone();
+        let has_scene = crate::scene::has_scene(&document.elements);
+        let element = LabelElement::Object(LabelObject {
+            scene: None,
+            sequence: None,
+            frame: TextBox {
+                width_mm,
+                height_mm,
+                x_mm,
+                y_mm,
+                ..Default::default()
+            },
+            layout: None,
+            content_box: None,
+            border: None,
+            rotation: 0.0,
+            flip_h: false,
+            flip_v: false,
+            content: ObjectContent::Image {
+                path: Some(name.into()),
+                image_data: bytes,
+                bitmap: Some(layer.ink),
+                preserve_alpha: true,
+                coverage: layer.coverage.map(Box::new),
+            },
+        });
+        document.version = document.version.max(element.minimum_version());
+        document.elements.push(element);
+        if has_scene {
+            crate::scene::enable(&mut document.elements)?;
+        }
+        Ok(Layout {
+            document,
+            values: layout.values.clone(),
+            warnings: layout.warnings.clone(),
+        })
+    }
 }
 
 /// A parsed layout with editable placeholder values.
@@ -125,6 +212,39 @@ impl Layout {
     #[wasm_bindgen(js_name = toPtl)]
     pub fn to_ptl(&self) -> Result<String> {
         self.document.to_toml_string()
+    }
+
+    /// Read the credit recorded by the browser picker in each attached SVG.
+    #[wasm_bindgen(getter, js_name = iconCredits)]
+    pub fn icon_credits(&self) -> Vec<String> {
+        self.document
+            .elements
+            .iter()
+            .filter_map(|element| match element {
+                LabelElement::Image { image_data, .. } => Some(image_data),
+                LabelElement::Object(LabelObject {
+                    content: ObjectContent::Image { image_data, .. },
+                    ..
+                }) => Some(image_data),
+                _ => None,
+            })
+            .filter_map(|bytes| {
+                let svg = std::str::from_utf8(bytes).ok()?;
+                if !svg.contains("ptouch-icon-credit") {
+                    return None;
+                }
+                let svg = roxmltree::Document::parse(svg).ok()?;
+                let metadata = svg.root_element().children().find(|node| {
+                    node.has_tag_name("metadata")
+                        && node.attribute("id") == Some("ptouch-icon-credit")
+                })?;
+                metadata
+                    .children()
+                    .find(|node| node.has_tag_name("title"))?
+                    .text()
+                    .map(str::to_owned)
+            })
+            .collect()
     }
 
     /// Sorted, unique template field names.
@@ -206,11 +326,11 @@ mod tests {
 
     #[test]
     fn repeated_previews_preserve_the_template_and_match_rust_output() {
-        let mut renderer = Renderer::new(FONT.to_vec()).unwrap();
+        let mut renderer = Renderer::new(FONT.to_vec(), None).unwrap();
         let mut layout = renderer.parse(TEMPLATE).unwrap();
         assert_eq!(layout.placeholders(), ["port1", "port2", "port3"]);
         let original = layout.to_ptl().unwrap();
-        // Use CJK glyphs supplied by the bundled Droid Sans Fallback font.
+        // Use CJK glyphs supplied by the primary font.
         layout.set_value("port2".into(), "中".into());
         layout.set_value("port3".into(), "右".into());
         for (height, label) in [(70, "甲"), (76, "乙")] {
@@ -241,7 +361,7 @@ mod tests {
 
     #[test]
     fn image_preview_uses_font_bytes_and_checks_head_dimensions() {
-        let renderer = Renderer::new(FONT.to_vec()).unwrap();
+        let renderer = Renderer::new(FONT.to_vec(), None).unwrap();
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
             <text x="4" y="32" font-size="28">中</text></svg>"#;
         let preview = renderer.render_image(svg.as_bytes(), 64).unwrap();
@@ -253,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn bundled_fonts_cover_labels_and_standalone_and_embedded_svgs() {
+    fn page_fonts_cover_labels_and_standalone_and_embedded_svgs() {
         use crate::font::{CJK_FALLBACK_FONT, EMOJI_FALLBACK_FONT};
         use base64::Engine;
 
@@ -261,7 +381,7 @@ mod tests {
             (EMOJI_FALLBACK_FONT, CJK_FALLBACK_FONT, "中"),
             (CJK_FALLBACK_FONT, EMOJI_FALLBACK_FONT, "🦀"),
         ] {
-            let mut renderer = Renderer::new(primary.to_vec()).unwrap();
+            let mut renderer = Renderer::from_font_bytes(primary.to_vec(), &[fallback]).unwrap();
             let mut native = TextRenderer::with_font_bytes(fallback.to_vec()).unwrap();
             let mut layout = renderer.parse(TEMPLATE).unwrap();
             for name in layout.placeholders() {
@@ -323,15 +443,63 @@ mod tests {
                 "embedded SVG fallback for {text} must match native document rendering"
             );
         }
-        let licenses = Renderer::bundled_font_licenses();
-        assert!(licenses.contains("Apache License"));
-        assert!(licenses.contains("SIL OPEN FONT LICENSE"));
+    }
+
+    #[test]
+    fn appending_an_image_preserves_template_values_and_round_trips_the_svg() {
+        let mut renderer = Renderer::new(FONT.to_vec(), None).unwrap();
+        let mut layout = renderer.parse(TEMPLATE).unwrap();
+        layout.set_value("port1".into(), "中".into());
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 8">
+            <metadata id="ptouch-icon-credit"><title>Icon credits</title></metadata>
+            <path d="M2 1h12v6H2z"/></svg>"#;
+        assert!(
+            renderer
+                .append_image(&layout, svg.to_vec(), "test.svg".into(), -1.0, 0.0, 4.0)
+                .is_err()
+        );
+        assert!(
+            renderer
+                .append_image(&layout, vec![], "test.svg".into(), 45.0, 2.0, 4.0)
+                .is_err()
+        );
+        let edited = renderer
+            .append_image(&layout, svg.to_vec(), "test.svg".into(), 45.0, 2.0, 4.0)
+            .unwrap();
+        assert_eq!(edited.values, layout.values);
+        assert_eq!(
+            edited.document.elements.len(),
+            layout.document.elements.len() + 1
+        );
+
+        let text = edited.to_ptl().unwrap();
+        let mut reopened = renderer.parse(&text).unwrap();
+        reopened.values = edited.values.clone();
+        assert_eq!(reopened.icon_credits(), ["Icon credits"]);
+        let object = reopened
+            .document
+            .elements
+            .last()
+            .unwrap()
+            .as_object()
+            .unwrap();
+        assert_eq!(object.frame.width_mm, 8.0);
+        assert!(
+            matches!(&object.content, ObjectContent::Image { image_data, preserve_alpha: true, .. } if image_data == svg)
+        );
+        for (height, dpi) in [(76, 180), (150, 360)] {
+            let before = renderer.render(&layout, height, dpi).unwrap();
+            let after = renderer.render(&edited, height, dpi).unwrap();
+            let round_trip = renderer.render(&reopened, height, dpi).unwrap();
+            assert_eq!(after.rgba().0, round_trip.rgba().0);
+            assert!(after.width() > before.width());
+        }
     }
 
     #[test]
     fn invalid_input_returns_errors_and_the_renderer_can_be_reused() {
-        assert!(Renderer::new(Vec::new()).is_err());
-        let mut renderer = Renderer::new(FONT.to_vec()).unwrap();
+        assert!(Renderer::new(Vec::new(), None).is_err());
+        let mut renderer = Renderer::new(FONT.to_vec(), None).unwrap();
         assert!(renderer.parse("bad layout").is_err());
         assert!(Layout::from_lbx(&[], None).is_err());
         assert!(renderer.render_image(&[], 64).is_err());
