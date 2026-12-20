@@ -19,6 +19,20 @@ use crate::raster::bitmap_to_raster_lines;
 use crate::text::TextRenderer;
 use crate::{RenderError, Result};
 
+mod bundled {
+    #[cfg(feature = "wasm-assets")]
+    include!(concat!(env!("OUT_DIR"), "/wasm-assets.rs"));
+
+    #[cfg(not(feature = "wasm-assets"))]
+    pub(super) const DEFAULT_FONT: Option<&str> = None;
+    #[cfg(not(feature = "wasm-assets"))]
+    pub(super) const FONTS: &[(&str, &[u8])] = &[];
+    #[cfg(not(feature = "wasm-assets"))]
+    pub(super) const ICONS: &[(&str, &[u8])] = &[];
+    #[cfg(not(feature = "wasm-assets"))]
+    pub(super) const CATALOG: &str = r#"{"version":1,"name":"WASM assets","defaultFont":null,"fonts":[],"icons":[],"credits":{}}"#;
+}
+
 impl From<RenderError> for JsValue {
     fn from(error: RenderError) -> Self {
         JsError::from(error).into()
@@ -58,6 +72,40 @@ impl Renderer {
             }
         }
         Self::from_font_bytes(font, &bytes.iter().map(Vec::as_slice).collect::<Vec<_>>())
+    }
+
+    /// Create a renderer using the default or named font compiled into WASM.
+    /// The page can supply fallback fonts as Uint8Arrays.
+    #[wasm_bindgen(js_name = fromBundledFont)]
+    pub fn from_bundled_font(
+        id: Option<String>,
+        fallback_fonts: Option<Array>,
+    ) -> Result<Renderer> {
+        let id = id.as_deref().or(bundled::DEFAULT_FONT).ok_or_else(|| {
+            RenderError::Text(
+                "this build has no bundled font. Supply a primary font to Renderer".into(),
+            )
+        })?;
+        let font = bundled::FONTS
+            .iter()
+            .find_map(|(key, bytes)| (*key == id).then_some(*bytes))
+            .ok_or_else(|| RenderError::Text(format!("unknown bundled font {id}")))?;
+        Self::new(font.to_vec(), fallback_fonts)
+    }
+
+    /// Version 1 JSON metadata for the assets compiled into WASM.
+    #[wasm_bindgen(js_name = bundledAssets)]
+    pub fn bundled_assets() -> String {
+        bundled::CATALOG.into()
+    }
+
+    /// Return the bytes of a compiled-in font or SVG by its asset ID.
+    #[wasm_bindgen(js_name = bundledAsset)]
+    pub fn bundled_asset(id: &str) -> Option<Vec<u8>> {
+        bundled::FONTS
+            .iter()
+            .chain(bundled::ICONS)
+            .find_map(|(key, bytes)| (*key == id).then(|| bytes.to_vec()))
     }
 
     /// Parse a .ptl string and decode embedded images with this renderer's font.
@@ -323,6 +371,27 @@ mod tests {
 
     const FONT: &[u8] = crate::font::CJK_FALLBACK_FONT;
     const TEMPLATE: &str = include_str!("../../../examples/patch-panel.ptl");
+
+    #[test]
+    fn bundled_font_availability_matches_the_build_feature() {
+        assert!(Renderer::bundled_asset("unknown-font").is_none());
+        assert!(Renderer::from_bundled_font(Some("unknown-font".into()), None).is_err());
+        if cfg!(feature = "wasm-assets") {
+            let default = Renderer::bundled_asset("atkinson-hyperlegible").unwrap();
+            assert_eq!(
+                default,
+                include_bytes!("../assets/fonts/AtkinsonHyperlegible-Regular.ttf")
+            );
+            let mut renderer = Renderer::from_bundled_font(None, None).unwrap();
+            let mut layout = renderer.parse(TEMPLATE).unwrap();
+            layout.set_value("port1".into(), "Primary font".into());
+            let preview = renderer.render(&layout, 76, 180).unwrap();
+            assert!(preview.bitmap.data().iter().any(|&byte| byte != 0));
+        } else {
+            assert!(Renderer::bundled_asset("atkinson-hyperlegible").is_none());
+            assert!(Renderer::from_bundled_font(None, None).is_err());
+        }
+    }
 
     #[test]
     fn repeated_previews_preserve_the_template_and_match_rust_output() {

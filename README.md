@@ -1056,6 +1056,8 @@ emoji fonts used by the GUI editing interface.
 The WASM API accepts the page's own fonts as `new Renderer(primaryFont, fallbacks)`,
 with a `Uint8Array` for each font file. The optional fallback array is shared
 by label text and embedded SVG text.
+Enable `wasm-assets` to compile a basic font and an optional manifest of fonts
+and SVGs into the module. [WASM build and asset API](crates/ptouch-render/WASM.md)
 
 ## Protocol References
 

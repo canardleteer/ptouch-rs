@@ -1,0 +1,13 @@
+# The default for the wasm-assets feature.
+[[fonts]]
+id = "atkinson-hyperlegible"
+name = "Atkinson Hyperlegible"
+path = "fonts/AtkinsonHyperlegible-Regular.ttf"
+credit = "atkinson-hyperlegible"
+
+[credits.atkinson-hyperlegible]
+name = "Atkinson Hyperlegible"
+author = "Braille Institute of America, Inc."
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/atkinsonhyperlegible"
+notice = "fonts/AtkinsonHyperlegible-OFL.txt"
