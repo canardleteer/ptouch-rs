@@ -4,15 +4,20 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const bundle = JSON.parse($("demo-data").textContent);
-  const decode = (encoded) => Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-  const defaultFont = decode(bundle.font.bytes);
+  const decode = (encoded) => typeof Uint8Array.fromBase64 === "function"
+    ? Uint8Array.fromBase64(encoded) : Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+  const defaultFont = decode(bundle.assets.fonts.find((font) => font.id === bundle.defaultFont).bytes);
+  const fallbackFonts = bundle.fallbacks.map((font) => decode(font.bytes));
+  const utf8 = new TextDecoder("utf-8", { fatal: true });
   const message = (error) => error.message || String(error);
   const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const state = {
     renderer: null, sample: null, kind: "ptl", source: "", image: null,
-    name: "", values: {}, fieldNames: [], defaultFont: true,
+    name: "", values: {}, fieldNames: [], fontId: bundle.defaultFont,
     mode: "wasm", wasm: null, native: null, difference: null, timer: null,
   };
+  let picker;
+  let fileQueue = Promise.resolve();
 
   function unpack(reference) {
     if (reference.error) return null;
@@ -107,18 +112,21 @@
 
   function referenceFor(height, dpi) {
     const sample = state.sample;
+    const references = state.fontId === bundle.defaultFont
+      ? sample?.references : sample?.fontReferences[state.fontId];
+    const key = `${height}@${dpi}`;
     let reason;
     if (!sample || state.kind !== "ptl") reason = "custom file";
-    else if (!state.defaultFont) reason = "font replaced";
+    else if (!references) reason = "font has no native references";
     else if (state.source !== sample.source) reason = "layout source edited";
     else if (state.fieldNames.some((name) => (state.values[name] ?? "") !== (sample.values[name] ?? ""))) reason = "template values edited";
-    else if (!sample.references[`${height}@${dpi}`]) reason = "custom height or DPI";
+    else if (!references[key]) reason = "custom height or DPI";
     if (reason) {
-      $("reference-detail").textContent = `Native reference unavailable: ${reason}. References cover the original samples, default values and font at the four output presets.`;
+      $("reference-detail").textContent = `Native reference unavailable: ${reason}. References cover the original samples and values at the four output presets.`;
       return null;
     }
     $("reference-detail").textContent = "Matching native reference uses the same layout, template values, font bytes, printable height and DPI.";
-    return sample.references[`${height}@${dpi}`];
+    return references[key];
   }
 
   function comparison(status, text, count) {
@@ -143,6 +151,9 @@
     state.wasm = state.native = state.difference = null;
     $("error").hidden = true;
     $("download").disabled = true;
+    $("save-ptl").disabled = true;
+    $("icon-credits").hidden = true;
+    $("copy-status").textContent = "";
     $("pixels").textContent = $("physical").textContent = $("element-count").textContent = "—";
     $("diagnostics").replaceChildren();
     let layout;
@@ -171,6 +182,12 @@
       $("physical").textContent = `${(preview.width * 25.4 / dpi).toFixed(2)} × ${(preview.height * 25.4 / dpi).toFixed(2)} mm`;
       $("element-count").textContent = bounds.length;
       $("download").disabled = false;
+      if (layout) {
+        $("save-ptl").disabled = false;
+        const credits = [...new Set(layout.iconCredits)];
+        $("credit-text").value = credits.join("\n");
+        $("icon-credits").hidden = !credits.length;
+      }
       const notes = state.wasm.diagnostics.length ? state.wasm.diagnostics : ["Rendered successfully. No clipping diagnostics."];
       for (const text of notes) {
         const item = document.createElement("li");
@@ -250,6 +267,7 @@
     clearTimeout(state.timer);
     // The existing pixels no longer describe the edited input.
     $("download").disabled = true;
+    $("save-ptl").disabled = true;
     comparison("pending", "Rendering…");
     state.timer = setTimeout(render, 160);
   }
@@ -276,14 +294,57 @@
     render();
   }
 
-  function replaceFont(bytes, name) {
-    const next = new wasm_bindgen.Renderer(bytes);
+  function replaceFont(font) {
+    const bytes = font.localBytes ?? (font.id === bundle.defaultFont ? defaultFont : decode(font.bytes));
+    const next = new wasm_bindgen.Renderer(bytes, fallbackFonts);
     const previous = state.renderer;
     state.renderer = next;
     previous.free();
-    state.defaultFont = bytes.length === defaultFont.length && bytes.every((value, i) => value === defaultFont[i]);
-    $("font-name").textContent = name;
-    $("reset-font").disabled = state.defaultFont;
+    const isDefault = font.id === bundle.defaultFont || (bytes.length === defaultFont.length &&
+      bytes.every((value, i) => value === defaultFont[i]));
+    state.fontId = isDefault ? bundle.defaultFont : font.id;
+    $("font-name").textContent = font.name;
+    $("reset-font").disabled = isDefault;
+    render();
+  }
+
+  function appendIcon(icon, bytes) {
+    if (state.kind !== "ptl") throw new Error("Open a label layout to add an icon.");
+    const { height, dpi } = readDimensions();
+    let layout, before, edited, after;
+    try {
+      layout = state.renderer.parse(state.source);
+      for (const name of layout.placeholders) layout.setValue(name, state.values[name] ?? "");
+      before = state.renderer.render(layout, height, dpi);
+      const mmPerDot = 25.4 / dpi;
+      const gap = Math.max(1, Math.round(1 / mmPerDot));
+      const iconHeight = Math.max(1, Math.min(Math.round(6 / mmPerDot), Math.floor(height * 0.8)));
+      edited = state.renderer.appendImage(layout, bytes, icon.id + ".svg",
+        (before.width + gap) * mmPerDot, Math.floor((height - iconHeight) / 2) * mmPerDot,
+        iconHeight * mmPerDot);
+      after = state.renderer.render(edited, height, dpi);
+      state.source = edited.toPtl();
+      $("source").value = state.source;
+      $("file-message").textContent = "Added " + icon.name.replace(/[-_]/g, " ") + ".";
+    } finally {
+      after?.free();
+      edited?.free();
+      before?.free();
+      layout?.free();
+    }
+    render();
+  }
+
+  function previewIcon(canvas, bytes) {
+    const preview = state.renderer.renderImage(bytes, 27);
+    try {
+      draw(canvas, { width: preview.width, height: preview.height, rgba: preview.rgba() });
+    } finally { preview.free(); }
+  }
+
+  function queueFiles(files) {
+    const batch = Array.from(files);
+    if (batch.length) fileQueue = fileQueue.then(() => loadFiles(batch));
   }
 
   async function loadFiles(files) {
@@ -294,12 +355,17 @@
       let layout;
       try {
         const extension = file.name.split(".").pop().toLowerCase();
+        if (extension === "json" && file.size > 32 * 1024 * 1024) {
+          throw new Error("An asset pack must be 32 MiB or smaller.");
+        }
         const bytes = new Uint8Array(await file.arrayBuffer());
-        if (["ttf", "otf", "ttc"].includes(extension)) replaceFont(bytes, file.name);
+        if (extension === "json") picker.addPack(JSON.parse(utf8.decode(bytes)));
+        else if (["ttf", "otf", "ttc"].includes(extension)) picker.addLocalFont(bytes, file.name);
         else if (extension === "ptl" || extension === "lbx") {
-          layout = extension === "lbx" ? wasm_bindgen.Layout.fromLbx(bytes) : state.renderer.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+          const text = extension === "ptl" ? utf8.decode(bytes) : "";
+          layout = extension === "lbx" ? wasm_bindgen.Layout.fromLbx(bytes) : state.renderer.parse(text);
           const warnings = layout.warnings;
-          const source = extension === "lbx" ? layout.toPtl() : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          const source = extension === "lbx" ? layout.toPtl() : text;
           state.sample = null;
           state.kind = "ptl";
           state.name = file.name;
@@ -317,19 +383,48 @@
           state.image = bytes;
           state.source = "";
           state.fieldNames = null;
-        } else throw new Error("Choose a .ptl, .lbx, image, .ttf, .otf or .ttc file.");
+        } else throw new Error("Choose a layout, image, TTF, OTF, TTC, or JSON asset pack.");
         notices.push(`Opened ${file.name}.`);
       } catch (error) { notices.push(`Could not open ${file.name}: ${message(error)}`); }
       finally { layout?.free(); }
     }
     updateDocument();
     $("file-message").textContent = notices.join("\n");
-    $("file-input").value = $("font-input").value = "";
+    $("asset-message").textContent = notices.join("\n");
+    $("file-input").value = $("font-input").value = $("pack-input").value = "";
+  }
+
+  function downloadFile(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function downloadLink({ name, url }) {
+    const link = document.createElement("a");
+    link.textContent = name;
+    link.href = url;
+    link.download = url.split("/").pop();
+    return link;
   }
 
   function setup() {
     wasm_bindgen.initSync({ module: decode(bundle.wasm) });
-    state.renderer = new wasm_bindgen.Renderer(defaultFont);
+    state.renderer = new wasm_bindgen.Renderer(defaultFont, fallbackFonts);
+    picker = createAssetPicker(bundle.assets, {
+      selectFont: replaceFont, previewIcon, appendIcon, openPack: queueFiles,
+      showNotices: (notices) => {
+        $("licenses").textContent = [bundle.licenses,
+          ...bundle.fallbacks.map((font) => font.name + "\n\n" + font.notices),
+          ...notices].join("\n\n");
+      },
+    });
+    $("font-choice").value = bundle.defaultFont;
+    $("pack-downloads").append(...bundle.downloads.packs.map(downloadLink));
+    if (bundle.downloads.source) $("source-download").append(downloadLink(bundle.downloads.source));
     for (const sample of bundle.samples) {
       const button = document.createElement("button");
       button.className = "sample";
@@ -362,32 +457,39 @@
     ["height", "dpi"].forEach((id) => $(id).addEventListener("input", schedule));
     $("source").addEventListener("input", () => { state.source = $("source").value; schedule(); });
     $("reset").addEventListener("click", () => loadSample(state.sample));
-    $("reset-font").addEventListener("click", () => { replaceFont(defaultFont, bundle.font.name); render(); });
+    $("reset-font").addEventListener("click", () => picker.useFont(bundle.defaultFont));
     $("open-file").addEventListener("click", () => $("file-input").click());
     $("load-font").addEventListener("click", () => $("font-input").click());
-    ["file-input", "font-input"].forEach((id) => $(id).addEventListener("change", () => loadFiles($(id).files)));
+    ["file-input", "font-input"].forEach((id) => $(id).addEventListener("change", () => queueFiles($(id).files)));
     document.querySelectorAll("[data-mode]").forEach((button) => button.addEventListener("click", () => { state.mode = button.dataset.mode; display(); }));
     $("zoom").addEventListener("change", display);
     $("outlines").addEventListener("change", display);
     new ResizeObserver(display).observe($("stage"));
     document.addEventListener("dragover", (event) => { event.preventDefault(); if (state.renderer) document.body.classList.add("dragging"); });
     document.addEventListener("dragleave", (event) => { if (!event.relatedTarget) document.body.classList.remove("dragging"); });
-    document.addEventListener("drop", (event) => { event.preventDefault(); document.body.classList.remove("dragging"); if (state.renderer) loadFiles(event.dataTransfer.files); });
+    document.addEventListener("drop", (event) => { event.preventDefault(); document.body.classList.remove("dragging"); if (state.renderer) queueFiles(event.dataTransfer.files); });
+    const filenameStem = () => state.name.replace(/\.[^.]+$/, "").replace(/[^a-z0-9_-]+/gi, "-") || "label";
     $("download").addEventListener("click", () => {
       if (!state.wasm) return;
       const { width, height } = state.wasm;
-      const filename = `${state.name.replace(/\.[^.]+$/, "").replace(/[^a-z0-9_-]+/gi, "-")}-${width}x${height}.png`;
+      const filename = `${filenameStem()}-${width}x${height}.png`;
       $("wasm-canvas").toBlob((blob) => {
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = filename;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (blob) downloadFile(blob, filename);
       }, "image/png");
     });
-    $("licenses").textContent = `${bundle.licenses}\n\n${wasm_bindgen.Renderer.bundledFontLicenses()}`;
+    $("save-ptl").addEventListener("click", () => {
+      downloadFile(new Blob([state.source], { type: "application/toml" }), filenameStem() + ".ptl");
+    });
+    $("copy-credits").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("credit-text").value);
+        $("copy-status").textContent = "Copied";
+      } catch {
+        $("icon-credits").open = true;
+        $("credit-text").select();
+        $("copy-status").textContent = document.execCommand("copy") ? "Copied" : "Credit text selected";
+      }
+    });
     document.querySelectorAll("input:disabled, select:disabled, textarea:disabled, button:disabled").forEach((element) => { element.disabled = false; });
     $("reset-font").disabled = true;
     loadSample(bundle.samples[0]);

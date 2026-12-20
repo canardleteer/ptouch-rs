@@ -1,0 +1,176 @@
+{
+  "devicons/monochrome.zip": {
+    "members": "devicons-9a4bc2db2092a2754616432d2cac6ed70098fb07/packages/core/export-files/font/*.svg",
+    "sha256": "0f045693924d2ea110226d296e8ead1c2f29abe915f55bd44cf4be307a7d0d1a",
+    "url": "https://codeload.github.com/vorillaz/devicons/tar.gz/9a4bc2db2092a2754616432d2cac6ed70098fb07"
+  },
+  "fonts/AtkinsonHyperlegible-Regular.ttf": {
+    "sha256": "7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669",
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/atkinsonhyperlegible/AtkinsonHyperlegible-Regular.ttf"
+  },
+  "fonts/BreeSerif-Regular.ttf": {
+    "sha256": "fd080582d70112ef479ba4ddd72407f9a4fcbcec4caa7d29de259b13eeb5f431",
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/breeserif/BreeSerif-Regular.ttf"
+  },
+  "fonts/DejaVuSans.ttf": {
+    "member": "usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "sha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+    "url": "https://archive.ubuntu.com/ubuntu/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb"
+  },
+  "fonts/FiraCodeNerdFontMono-Regular.ttf": {
+    "sha256": "53eebbaaa09c483ebb27fdd5cf21073cc4b760308e5d666728e9db2f41616c00",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/patched-fonts/FiraCode/FiraCodeNerdFontMono-Regular.ttf"
+  },
+  "fonts/IBMPlexMono-Regular.ttf": {
+    "sha256": "6a3412f058c7d8dfd9170c41e85ade48e5156ecb89356110ca57a0a27734af46",
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexmono/IBMPlexMono-Regular.ttf"
+  },
+  "iconify/fa7-solid.json": {
+    "sha256": "6331359cbc9b23f1552b9dbfcee76444930e8864526a72f0641e98afa7c5a151",
+    "url": "https://raw.githubusercontent.com/iconify/icon-sets/961fabc4657f855acb3533e45a52a77ee5c3197b/json/fa7-solid.json"
+  },
+  "iconify/octicon.json": {
+    "sha256": "d7e1299b151055739776bb7cb750aa12a09b7686807e15dad32a4f34e32bbea2",
+    "url": "https://raw.githubusercontent.com/iconify/icon-sets/961fabc4657f855acb3533e45a52a77ee5c3197b/json/octicon.json"
+  },
+  "labler/caveat.ttf": {
+    "sha256": "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988",
+    "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/res/font/caveat.ttf"
+  },
+  "labler/comfortaa.ttf": {
+    "sha256": "0fc3f45dc48b614db9c39181502544b37217ecbf8bee2fb35886992bc96c5bd3",
+    "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/res/font/comfortaa.ttf"
+  },
+  "labler/oswald.ttf": {
+    "sha256": "5b38c246e255a12f5712d640d56bcced0472466fc68983d2d0410ec0457c2817",
+    "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/res/font/oswald.ttf"
+  },
+  "labler/pacifico.ttf": {
+    "sha256": "5b6c0d5334a7bf77dea52b975c5a0c408878c0f7115ed5b6fb151f634b7bf701",
+    "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/res/font/pacifico.ttf"
+  },
+  "labler/zilla_slab.ttf": {
+    "sha256": "41a4626844da9216b031308d4423045c765fe4231d99862d85d7d74509d37703",
+    "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/res/font/zilla_slab.ttf"
+  },
+  "material/material_icons.ttf": {
+    "sha256": "ef149f08bdd2ff09a4e2c8573476b7b0f3fbb15b623954ade59899e7175bedda",
+    "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/res/font/material_icons.ttf"
+  },
+  "material/material_icons.txt": {
+    "sha256": "e174ad44dfec2f70df98b852b18267a1d33a997bdafbd50709026ba49b75fc02",
+    "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/assets/icons/material_icons.txt"
+  },
+  "notices/atkinsonhyperlegible.txt": {
+    "sha256": "f32d22b3908fcad2c86a74000614ec22e6a7f66ea7e867e616026a27aebdc143",
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/atkinsonhyperlegible/OFL.txt"
+  },
+  "notices/breeserif.txt": {
+    "sha256": "fbe0442a6b1ce162c95e241df76cab5ef2daf6a5ac84ae1a7a6749f32c051098",
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/breeserif/OFL.txt"
+  },
+  "notices/dejavu.txt": {
+    "sha256": "7a083b136e64d064794c3419751e5c7dd10d2f64c108fe5ba161eae5e5958a93",
+    "url": "https://raw.githubusercontent.com/dejavu-fonts/dejavu-fonts/version_2_37/LICENSE"
+  },
+  "notices/devicons.txt": {
+    "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1",
+    "url": "https://raw.githubusercontent.com/vorillaz/devicons/9a4bc2db2092a2754616432d2cac6ed70098fb07/LICENSE"
+  },
+  "notices/fa7-solid.txt": {
+    "sha256": "20c6f40715a567c97b80f6944beb8bb325835cab47ea7dcab89ee3b8e077eced",
+    "url": "https://raw.githubusercontent.com/FortAwesome/Font-Awesome/14c65a3747d0f3b751f15831fc719236aea8729d/LICENSE.txt"
+  },
+  "notices/firacode.txt": {
+    "sha256": "1d41e10031ab125302780a05ec4c91d218e47db0c7e37cf315cce5e608cdc25c",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/patched-fonts/FiraCode/LICENSE"
+  },
+  "notices/ibmplexmono.txt": {
+    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+    "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexmono/OFL.txt"
+  },
+  "notices/labler-fonts.txt": {
+    "sha256": "0f8445174b6c55c45620fb870bc91a131975d24022fa956410db94c99283f97b",
+    "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/assets/licenses/fonts.txt"
+  },
+  "notices/material-icons.txt": {
+    "sha256": "87ce8f74495993d0a1dd79b651cf929ec94d036caee9c4131b4265b837f55d60",
+    "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/assets/licenses/icons.txt"
+  },
+  "notices/nerd-codicons-LICENSE.txt": {
+    "sha256": "d6239afa918961b465b07bf7411cbe34ff6685854f58553db7966f4881a0211f",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/codicons/LICENSE.txt"
+  },
+  "notices/nerd-devicons-README.md": {
+    "sha256": "1ec5863be66142485155e542d217b09e3801cc111d8011119eaf0bf43fee7310",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/devicons/README.md"
+  },
+  "notices/nerd-font-awesome-LICENSE.txt": {
+    "sha256": "de784a808496d49f5f80dd9d1d6e9a51cff712cfbc339e7c25155631ae3cdb5d",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/font-awesome/LICENSE.txt"
+  },
+  "notices/nerd-font-awesome-README.md": {
+    "sha256": "9c3cfc2d795121fb0214e71288e32b4beba5d7f350ca8a35b003c618c123aae8",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/font-awesome/README.md"
+  },
+  "notices/nerd-glyphs.md": {
+    "sha256": "b3382c86b928820ff4135bc4c2cf0da5d871b3c2262b72711a00b21f2daf534a",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/README.md"
+  },
+  "notices/nerd-materialdesign-LICENSE": {
+    "sha256": "3bae6305bcaa6d10219b999f65c342034c2d40b1c0e8567fa08605e73ccba829",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/materialdesign/LICENSE"
+  },
+  "notices/nerd-materialdesign-README.md": {
+    "sha256": "7afc59be7303f6877297db80c1ea8f506bcf4e18290ff85e1bba1584ffa0555b",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/materialdesign/README.md"
+  },
+  "notices/nerd-octicons-LICENSE": {
+    "sha256": "4f886642f9e8d99eeadd484acdac011c3fde8a338faf52f5ca1408c13b9a9b63",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/octicons/LICENSE"
+  },
+  "notices/nerd-pomicons-LICENSE": {
+    "sha256": "cb4797a9745683f287c28833db596e9d68ec43082d59359b3a49c504f0f610ce",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/pomicons/LICENSE"
+  },
+  "notices/nerd-powerline-extra-LICENSE": {
+    "sha256": "544307a58e6826c24145b2af1c3578b53e2e21ae0e6c67ab4c6abd544304d26a",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/powerline-extra/LICENSE"
+  },
+  "notices/nerd-powerline-symbols-LICENSE.txt": {
+    "sha256": "46d5355e4734468135d8e4a30d0916292cc4df2b3ec30aa68c866f82497933be",
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/b894ea7803af6aade63d60a4381e006098ec9c4d/src/glyphs/powerline-symbols/LICENSE.txt"
+  },
+  "notices/nerd-upstream-devicon.txt": {
+    "sha256": "121194741d4a915b9f5890fdd6dd95121f9b1f816517c792358d72d7c838d664",
+    "url": "https://raw.githubusercontent.com/devicons/devicon/v2.17.0/LICENSE"
+  },
+  "notices/nerd-upstream-font-awesome-extension.txt": {
+    "sha256": "286e163928a042b3a3514a6e2d5cafb00ec86b613c84670f660717387d44be54",
+    "url": "https://raw.githubusercontent.com/AndreLZGava/font-awesome-extension/09d80249058ee8018a45da30add4339289dbb466/README.md"
+  },
+  "notices/nerd-upstream-font-logos.txt": {
+    "sha256": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd",
+    "url": "https://raw.githubusercontent.com/lukas-w/font-logos/v1.3.0/LICENSE"
+  },
+  "notices/nerd-upstream-hack.txt": {
+    "sha256": "1f61bb7c790c59b4b0ecdf304628b94e42ae4c8020094a8c3da73381ab212623",
+    "url": "https://raw.githubusercontent.com/source-foundry/Hack/v3.003/LICENSE.md"
+  },
+  "notices/nerd-upstream-power-symbols.txt": {
+    "sha256": "11aef1cdf2d58d822e6857e2574870ccc59d4900052bf5c098e319d750e7ac3d",
+    "url": "https://raw.githubusercontent.com/jloughry/Unicode/805536fb6f93604da985d80e0c6b099f98f8b4d9/LICENSE.txt"
+  },
+  "notices/nerd-upstream-seti.txt": {
+    "sha256": "d4d2d888c6a0a220a7b0e2d6013cf37539b0e05ef937002b3b33bdb364575b88",
+    "url": "https://raw.githubusercontent.com/jesseweed/seti-ui/v0.8.1/LICENSE.md"
+  },
+  "notices/nerd-upstream-weather-icons.txt": {
+    "sha256": "fe5d8059a785adb47571fbae05d55ae88059224f1817dc1e797504a6098d6161",
+    "url": "https://raw.githubusercontent.com/erikflowers/weather-icons/bb80982bf1f43f2d57f9dd753e7413bf88beb9ed/README.md"
+  },
+  "notices/octicon.txt": {
+    "sha256": "da259c8bd0de62713ccdcf88910aebca810644f98c2c912bad814fc79ea778df",
+    "url": "https://raw.githubusercontent.com/primer/octicons/29e4a4b83fd280f6bb05ac903e5ea36aa80001b7/LICENSE"
+  }
+}

@@ -3,6 +3,7 @@
 //! Independent native fixtures for the offline demo, using only the public API.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
@@ -22,6 +23,7 @@ struct Request {
 #[derive(Deserialize)]
 struct Case {
     id: String,
+    font: Option<PathBuf>,
     source: String,
     height: u32,
     dpi: u16,
@@ -68,12 +70,19 @@ struct Manifest {
 }
 
 fn generate(request: Request) -> std::result::Result<(), Box<dyn Error>> {
-    let font = fs::read(&request.font)?;
-    // An invalid build font is a build failure, never an expected layout error.
-    TextRenderer::with_bundled_fallbacks(font.clone())?;
+    let mut renderers = BTreeMap::new();
     fs::create_dir_all(&request.output)?;
     let mut references = Vec::new();
     for case in request.cases {
+        // An invalid build font is a build failure, never an expected layout error.
+        let font = case.font.unwrap_or_else(|| request.font.clone());
+        let renderer = match renderers.entry(font) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let font = fs::read(entry.key())?;
+                entry.insert(TextRenderer::with_bundled_fallbacks(font)?)
+            }
+        };
         let mut reference = Reference {
             id: case.id,
             key: format!("{}@{}", case.height, case.dpi),
@@ -85,12 +94,11 @@ fn generate(request: Request) -> std::result::Result<(), Box<dyn Error>> {
             bounds: Vec::new(),
         };
         let rendered = (|| -> Result<_> {
-            let mut renderer = TextRenderer::with_bundled_fallbacks(font.clone())?;
-            let mut document = LabelDocument::from_toml_str_with_renderer(&case.source, &renderer)?;
+            let mut document = LabelDocument::from_toml_str_with_renderer(&case.source, renderer)?;
             if !case.values.is_empty() {
                 document.apply_values(&case.values);
             }
-            render_document(&document, case.height, case.dpi, &mut renderer)
+            render_document(&document, case.height, case.dpi, renderer)
         })();
         match rendered {
             Ok(rendered) => {

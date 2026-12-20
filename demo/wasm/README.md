@@ -1,89 +1,139 @@
-# Offline renderer demo
+# Offline WASM renderer
 
-This temporary `ephemeral/wasm-renderer-demo` branch includes the built
-[standalone.html](standalone.html) for remote review. Download its raw file,
-save it as HTML and open it in Firefox; no build is needed.
+Download the raw [standalone.html](standalone.html) from the temporary viewer branch
+and open it in Firefox. It contains the renderer, five selectable fonts, the CJK
+and emoji fallback fonts, starter icons, and the native comparisons.
 
-Fix any WASM renderer problems on the single `feat/wasm-renderer` branch,
-then bring those fixes into the demo branch and rebuild the HTML snapshot.
-Keep demo interface changes on the demo branch.
+For more fonts and icons, download a JSON pack and choose **Fonts & icons → Open
+asset pack**. The LaBLEr pack includes Caveat, Comfortaa, Oswald, Pacifico, Zilla
+Slab, and 2,122 searchable Material Icons. The other pack includes Font Awesome
+Free Solid, Octicons, and Devicons. [Downloads and corresponding source](downloads/README.md)
 
-Build from the repository root:
+Choose a primary font in the picker or open a local TTF, OTF, or TTC. The renderer
+receives that font and the exact Droid Sans Fallback and Noto Emoji files from
+the page. Try `中` and `🦀` in a patch panel field to see both fallbacks. Select
+FiraCode Nerd Font Mono to use glyphs copied from the [Nerd Fonts cheat sheet](https://www.nerdfonts.com/cheat-sheet).
+
+Choose an icon in the picker to add it at the end of a label. **Save .ptl** embeds
+the icon's SVG and its credits in the editable template. **Download PNG** captures
+the current rendered pixels, including filled-in values. Icon credits can be
+copied from the export panel. You can also open a local PTL, modern LBX, image,
+font, or asset pack by dropping it on the page.
+
+## Build and compare
+
+Use Python 3.11 or newer with [FontTools](requirements.txt), Cargo, and rustup.
 
 ```sh
+python3 -m pip install -r demo/wasm/requirements.txt
 python3 demo/wasm/build.py
 ```
 
-Double-click `target/wasm-demo/index.html`, or open that file in Firefox.
-The HTML contains the bindings, WASM, DejaVu Sans, the GUI's bundled Droid
-Sans Fallback and Noto Emoji fonts, four sample layouts and 16 sample native
-references. It works from `file://` without a server, Node.js,
-network access or a printer. The page's content security policy blocks
-network connections. Builds write generated files under the ignored
-`target/`; `standalone.html` is a committed snapshot only on this temporary
-preview branch.
+Open `target/wasm-demo/index.html` from disk. The build also writes the reusable
+bindings, WASM, asset packs, and native fixtures under `target/wasm-demo/`.
+The build uses the exact wasm-bindgen CLI version in `Cargo.lock` and installs it
+if needed. Use `--offline` once the Rust target, matching CLI, and Cargo sources
+are available locally.
 
-Building requires Python 3.11+, Cargo, rustup and a local DejaVu Sans font.
-The build installs the WASM target if missing, and installs the exact
-`wasm-bindgen-cli` version from `Cargo.lock` into `target/wasm-demo/tools`
-unless a matching binary is already available. Those first installations
-and any uncached Cargo dependencies require network access. On systems
-where the font is elsewhere, use `--font /path/to/DejaVuSans.ttf`.
-Subsequent builds reuse the installed tools and Cargo caches.
-
-Choose a sample and an output preset to compare pixels, element bounds and
-diagnostics. References cover 70, 76 and 128 dots at 180 DPI, and 150 dots
-at 360 DPI, with `PORT 01`, `PORT 02` and `UPLINK` as the patch panel values.
-The native generator runs `TextRenderer::with_bundled_fallbacks` and
-`render_document` independently of the WASM bindings. It records layout
-errors as reference results too; an error matching native output is an
-expected result, not a failed comparison. The separate native PNGs, packed
-bitmaps and manifest are in `target/wasm-demo/native/`.
-
-The primary font supplies ordinary Latin text. Droid Sans Fallback and Noto
-Emoji fill missing CJK and emoji glyphs in labels and SVGs; both remain
-available when the primary font is replaced. Four additional native
-references with mixed Latin, CJK and emoji text verify browser fallback
-rendering at every preset. Try `中` and `🦀` in the patch panel values to see
-the bundled fonts render without installing them on your computer.
-
-Compare mode places both images in one scrollable workspace with the same
-origin and scale. Difference mode highlights changed or missing pixels in
-pink and shows matching ink in gray. Fit adjusts to the viewport; actual
-pixels and integer zoom preserve pixel edges. Physical dimensions describe
-the printable bitmap at the selected DPI, not the full tape width.
-
-Source and template edits render automatically. Local `.ptl`, modern ZIP/XML
-`.lbx`, supported images (including SVG), and font files can be selected or
-dropped onto the page. Multi-sheet LBX files use the importer's default
-sheet. Imported layouts can be edited as `.ptl`. Custom files, edited values,
-edited source, custom output settings and replaced fonts have no matching
-native reference; their live WASM previews remain available. Resetting a
-sample restores its source and values; **Use default** restores the embedded
-font. PNG export always downloads the WASM bitmap at its original pixel
-size, without zoom or outlines.
-
-To repeat the browser checks, install Firefox and geckodriver, then run:
+Compare mode stacks native and WASM output at one scale. Difference mode marks
+changed pixels in pink. The native generator uses the same primary and fallback
+font bytes at the four preset resolutions. Original samples and template values
+have references for the default fonts and the LaBLEr faces. Edits and additional
+local files have a live WASM preview.
 
 ```sh
 python3 demo/wasm/verify.py
 ```
 
-The check uses Python's standard library to drive headless Firefox. It sets
-Firefox offline before opening the HTML directly from disk, checks all
-16 comparisons and expected errors, exercises editing and recovery, file
-selection and drop, font replacement with CJK/emoji fallbacks retained,
-mixed-font rendering against native references, zoom, synchronized comparison
-and PNG download, and saves desktop/narrow/difference/font screenshots under
-`target/wasm-demo/`. A temporary copy with one altered native pixel verifies
-that the difference counter and highlight can detect a mismatch; additional
-copies exercise mismatched dimensions and bounds. No server serves the
-demo; geckodriver's loopback port is only browser automation.
-Use `--geckodriver /path/to/geckodriver` or
-`--replacement-font /path/to/another/font.ttf` if needed. Use a geckodriver
-version that supports `--allow-system-access` so the check can set the
-browser's actual offline state.
+The verifier opens the page from disk in offline Firefox through geckodriver. It
+checks native parity, fallback and Nerd glyph rendering, icon pack search,
+portable exports, edit and file recovery, zoom, and PNG download. Run
+`--page /path/to/standalone.html` to check a release with its packs beside the HTML
+or under `downloads/`. Set `--replacement-font` to a local face for the custom
+font check.
 
-The embedded licenses are available under **About & licenses**. The demo
-uses the renderer's existing licenses and includes the DejaVu, Droid Sans
-Fallback (Apache-2.0), and Noto Emoji (OFL-1.1) notices.
+## Supply assets from another page
+
+The [module download](downloads/README.md) includes `renderer.js`, its WASM
+module, and TypeScript declarations. Include `renderer.js` in your page. Serve
+the module and font files with the page, or supply equivalent `Uint8Array` data
+from inline assets or a file input.
+
+```js
+await wasm_bindgen({ module_or_path: "./renderer_bg.wasm" });
+
+async function readBytes(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error("Could not load " + path);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+const [primary, cjk, emoji] = await Promise.all([
+  readBytes("./DejaVuSans.ttf"),
+  readBytes("./DroidSansFallback.ttf"),
+  readBytes("./NotoEmoji.ttf"),
+]);
+const renderer = new wasm_bindgen.Renderer(primary, [cjk, emoji]);
+const layoutResponse = await fetch("./label.ptl");
+if (!layoutResponse.ok) throw new Error("Could not open the layout");
+const layout = renderer.parse(await layoutResponse.text());
+const before = renderer.render(layout, 76, 180);
+const svg = await readBytes("./icon.svg");
+const edited = renderer.appendImage(layout, svg, "icon.svg", before.width * 25.4 / 180 + 1, 1, 5);
+const preview = renderer.render(edited, 76, 180);
+const canvas = document.querySelector("canvas");
+canvas.width = preview.width;
+canvas.height = preview.height;
+canvas.getContext("2d").putImageData(new ImageData(preview.rgba(), preview.width, preview.height), 0, 0);
+preview.free();
+before.free();
+edited.free();
+layout.free();
+renderer.free();
+```
+
+The constructor's fallback array applies to label text and SVG text. Omit the
+array for a single supplied font. `renderImage(svgBytes, heightInDots)` previews
+one image, and `appendImage` places it at a physical position measured from the
+design origin. The result is a layout you can render or serialize with `toPtl()`.
+To build an inline viewer, pass the WASM bytes to `wasm_bindgen.initSync({module:
+wasmBytes})` and reuse the same font and image calls.
+
+### Asset packs
+
+A pack is UTF-8 JSON with `version: 1`, a `name`, `fonts` and `icons` arrays,
+and a `credits` object. Use an empty array for a pack with one asset type.
+
+| Entry | Fields |
+|---|---|
+| Font | `id`, `name`, `bytes` (standard base64-encoded TTF, OTF, or TTC), `credit` |
+| Icon | `id`, `name`, `svg` (a standalone SVG with a `viewBox`), `keywords` (strings), `credit` |
+| Credit | `name`, `author`, `license`, `source` (HTTPS), `provenance`, `notices`, `changes` (empty if unchanged) |
+
+`credit` names a key in the `credits` object. Use stable, set-qualified asset
+IDs such as `my-icons:lamp`. For icons, use local SVG geometry and fragment
+references within the same SVG for masks or gradients. Open the generated
+packs in a text editor for examples. The catalog builder checks the source
+asset digests in [sources.json](assets/sources.json) and uses the pinned LaBLEr
+font and keyword index to generate its Material SVGs.
+
+## Publish the remote preview
+
+Commit renderer fixes to `feat/wasm-renderer` and bring them into
+`ephemeral/wasm-renderer-demo`. Commit the viewer sources before packaging.
+
+```sh
+python3 demo/wasm/release.py
+```
+
+The release output contains the standalone HTML, separate packs, reusable
+module, and versioned GPL-3.0-or-later Corresponding Source archive. Build from
+the extracted archive with `python3 demo/wasm/build.py --offline` once the Rust
+target, matching wasm-bindgen CLI, and FontTools are available. The archive
+records the build revision and Rust version and contains the locked Rust sources
+and exact asset inputs. The script builds the published files from the extracted
+archive. See **Source & licenses** in the viewer for the matching source link
+and notices.
+
+Copy the release's `standalone.html` here and the other release files to
+`downloads/` on the ephemeral branch.

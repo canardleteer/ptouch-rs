@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Exercise the built file in offline Firefox using WebDriver (no Python packages)."""
+"""Exercise the built viewer in offline Firefox using WebDriver."""
 
 import argparse
 import base64
@@ -14,6 +14,7 @@ import struct
 import subprocess
 import tempfile
 import time
+import tomllib
 import urllib.error
 import urllib.request
 import zipfile
@@ -115,7 +116,7 @@ def firefox(geckodriver, temporary):
                         "browser.download.folderList": 2,
                         "browser.download.dir": str(temporary),
                         "browser.download.useDownloadDir": True,
-                        "browser.helperApps.neverAsk.saveToDisk": "image/png",
+                        "browser.helperApps.neverAsk.saveToDisk": "image/png,application/toml,application/octet-stream",
                         "browser.download.alwaysOpenPanel": False,
                         "network.proxy.type": 1,
                         "network.proxy.http": "127.0.0.1",
@@ -178,10 +179,26 @@ def file_fixtures(temporary):
     return image, invalid, bad_font, lbx
 
 
-def check_font_pixels(browser, preset, fallback_boxes_only=False):
+def read_bundle(page):
+    match = re.search(r'<script id="demo-data" type="application/json">(.*?)</script>',
+                      page.read_text(), re.DOTALL)
+    return json.loads(match[1])
+
+
+def check_font_pixels(browser, preset, fallback_boxes_only=False, font_id=None):
+    reference = browser.script("""
+        const bundle = window.verificationBundle ??=
+            JSON.parse(document.getElementById('demo-data').textContent);
+        const check = arguments[1] ? bundle.fontChecks.find(f => f.fontId === arguments[1])
+            : bundle.fontChecks[0];
+        return check.references[arguments[0]];
+    """, preset, font_id)
+    check_canvas(browser, reference, fallback_boxes_only)
+
+
+def check_canvas(browser, reference, fallback_boxes_only=False):
     differences = browser.script("""
-        const bundle=JSON.parse(document.getElementById('demo-data').textContent);
-        const reference=bundle.fontChecks[0].references[arguments[0]];
+        const reference=arguments[0];
         const canvas=document.getElementById('wasm-canvas');
         if(canvas.width!==reference.width || canvas.height!==reference.height) return -1;
         const actual=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
@@ -198,8 +215,101 @@ def check_font_pixels(browser, preset, fallback_boxes_only=False):
                     || actual[offset+2]!==value || actual[offset+3]!==255) count++;
             }
         return count;
-    """, preset, fallback_boxes_only)
-    assert differences == 0, f"Font fallback differs from native at {preset}: {differences} pixels"
+    """, reference, fallback_boxes_only)
+    assert differences == 0, f"Canvas differs from native at {reference['key']}: {differences} pixels"
+
+
+def check_assets(browser, page, temporary):
+    bundle = read_bundle(page)
+    packs = [page.parent / item["url"].rsplit("/", 1)[-1] for item in bundle["downloads"]["packs"]]
+    packs = [path if path.is_file() else path.parent / "downloads" / path.name for path in packs]
+    browser.click("#assets-open")
+    browser.file("#pack-input", packs[0])
+    assert "Opened " in browser.snapshot()["files"], browser.snapshot()
+    browser.file("#pack-input", packs[1])
+    assert "Opened " in browser.snapshot()["files"], browser.snapshot()
+    browser.click(".asset-close")
+    browser.until(lambda: not browser.script("return document.getElementById('asset-dialog').open"),
+                  "close picker")
+
+    cases = bundle["fontChecks"]
+    for case in cases:
+        browser.change("#font-choice", case["fontId"], "change")
+        browser.click('[data-sample="patch-panel"]')
+        for preset in bundle["presets"]:
+            browser.change("#preset", preset["key"], "change")
+            browser.match()
+        for name, text in case["values"].items():
+            browser.change(f'[data-field="{name}"]', text)
+        for preset in bundle["presets"]:
+            browser.change("#preset", preset["key"], "change")
+            check_font_pixels(browser, preset["key"], font_id=case["fontId"])
+    print(f"Verified native parity for {len(cases)} faces at all four presets, including CJK, emoji and a Nerd glyph", flush=True)
+
+    browser.click("#reset-font")
+    browser.click('[data-sample="patch-panel"]')
+    browser.change("#preset", "76@180", "change")
+    icon_examples = (
+        ("fa7-solid", "terminal", "terminal"),
+        ("octicon", "tag-24", "tag"),
+        ("devicons", "rust", "rust"),
+        # The exact LaBLEr keyword finds an icon outside the starter gallery.
+        ("material-icons", "10k", "milestone"),
+    )
+    for group, name, query in icon_examples:
+        browser.click("#assets-open")
+        browser.click('[data-assets-tab="icons"]')
+        browser.script("""
+            const group = document.getElementById('icon-group');
+            group.value = arguments[0];
+            group.dispatchEvent(new Event('change'));
+            const input = document.getElementById('icon-search');
+            input.value = arguments[1];
+            input.dispatchEvent(new Event('input'));
+        """, group, query)
+        if group == "material-icons":
+            browser.screenshot("asset-picker.png")
+        selector = f'[data-icon="{group}:{name}"]'
+        assert browser.script("const button = document.querySelector(arguments[0]); return button && !button.disabled", selector)
+        browser.click(selector)
+        assert not browser.script("return document.getElementById('asset-dialog').open"), browser.snapshot()
+    assert "Google LLC" in browser.script("return document.getElementById('credit-text').value")
+    source = browser.script("return document.getElementById('source').value")
+    bad_pack = temporary / "invalid-pack.json"
+    bad_pack.write_text('{"version":1,"fonts":[],"icons":[{"id":"missing-credit"}],"name":"Invalid"}')
+    browser.file("#pack-input", bad_pack)
+    assert "Could not open invalid-pack.json" in browser.snapshot()["files"], browser.snapshot()
+    assert source == browser.script("return document.getElementById('source').value")
+
+    previous = set(temporary.glob("*.ptl"))
+    browser.click("#save-ptl")
+    exported = browser.until(lambda: next(iter(set(temporary.glob("*.ptl")) - previous), None),
+                             "PTL download")
+    browser.until(lambda: exported.read_text() == source, "PTL download completion")
+    values = bundle["samples"][0]["values"]
+    native_dir = temporary / "native-icon-checks"
+    request = temporary / "icons.toml"
+    default = ROOT / "demo/wasm/assets/fonts/DejaVuSans.ttf"
+    lines = [f"font = {json.dumps(str(default))}", f"output = {json.dumps(str(native_dir))}"]
+    icon_presets = ((76, 180), (150, 360))
+    for height, dpi in icon_presets:
+        lines += ["[[cases]]", 'id = "icons"', f"source = {json.dumps(source, ensure_ascii=False)}",
+                  f"height = {height}", f"dpi = {dpi}", "[cases.values]"]
+        lines += [f"{name} = {json.dumps(value)}" for name, value in values.items()]
+    request.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    subprocess.run(["cargo", "run", "--release", "--offline", "--locked", "-p", "ptouch-render",
+                    "--example", "wasm-demo-references", "--", request], cwd=ROOT, check=True)
+    references = tomllib.loads((native_dir / "manifest.toml").read_text())["references"]
+    browser.open(page)
+    browser.file("#file-input", exported)
+    assert "Google LLC" in browser.script("return document.getElementById('credit-text').value")
+    for name, value in values.items():
+        browser.change(f'[data-field="{name}"]', value)
+    for ref in references:
+        browser.change("#preset", ref["key"], "change")
+        ref["bits"] = base64.b64encode((native_dir / ref["bitmap"]).read_bytes()).decode()
+        check_canvas(browser, ref)
+    print("Verified icon search, four inserted collections, PTL export and reopen without packs, credits, and native parity at 180/360 DPI", flush=True)
 
 
 def verify(browser, page, temporary, replacement_font):
@@ -368,18 +478,20 @@ def main():
     parser.add_argument("--geckodriver", default=shutil.which("geckodriver"))
     parser.add_argument("--replacement-font", type=Path,
                         default=Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"))
+    parser.add_argument("--page", type=Path, default=OUTPUT / "index.html")
     args = parser.parse_args()
     if not args.geckodriver:
         parser.error("geckodriver is required for verification")
     if not args.replacement_font.is_file():
         parser.error("pass --replacement-font with a local font different from DejaVu Sans")
-    page = OUTPUT / "index.html"
+    page = args.page
     if not page.is_file():
         parser.error("run python3 demo/wasm/build.py first")
     with tempfile.TemporaryDirectory(prefix="firefox-", dir=OUTPUT) as directory:
         with firefox(args.geckodriver, Path(directory)) as browser:
             try:
                 verify(browser, page, Path(directory), args.replacement_font)
+                check_assets(browser, page, Path(directory))
             except Exception:
                 browser.screenshot("failure.png")
                 print(browser.snapshot(), flush=True)

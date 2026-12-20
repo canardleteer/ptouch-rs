@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Build one offline HTML file. Requires Python 3.11+, Cargo and rustup."""
+"""Build the offline viewer, its asset packs, and native comparison fixtures."""
 
 import argparse
 import base64
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tomllib
 
+from catalog import ASSETS, DEFAULT_FONT, ROOT, build_catalog, encode, fallback_assets, json_text
+
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent.parent
-TARGET = ROOT / "target"
-OUTPUT = TARGET / "wasm-demo"
+TARGET = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
+OUTPUT = ROOT / "target/wasm-demo"
 PRESETS = [(70, 180), (76, 180), (128, 180), (150, 360)]
 SAMPLES = [
     ("patch-panel", "Patch panel", "Three editable port names", {
@@ -32,18 +34,13 @@ def run(*args):
     subprocess.run(list(map(str, args)), cwd=ROOT, check=True)
 
 
-def encode(data):
-    return base64.b64encode(data).decode("ascii")
-
-
 def json_for_html(value):
     # Embedded templates and tool output must never terminate a script element.
-    return (json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-            .replace("&", "\\u0026").replace("<", "\\u003c")
+    return (json_text(value).replace("&", "\\u0026").replace("<", "\\u003c")
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 
 
-def toolchain():
+def toolchain(offline):
     for command in ("cargo", "rustup"):
         if not shutil.which(command):
             raise RuntimeError(f"{command} is required; install a Rust toolchain first")
@@ -51,6 +48,8 @@ def toolchain():
         ["rustup", "target", "list", "--installed"], text=True,
     ).splitlines()
     if "wasm32-unknown-unknown" not in installed:
+        if offline:
+            raise RuntimeError("Install the wasm32-unknown-unknown Rust target for the offline build")
         run("rustup", "target", "add", "wasm32-unknown-unknown")
     packages = tomllib.loads((ROOT / "Cargo.lock").read_text())["package"]
     version, = {p["version"] for p in packages if p["name"] == "wasm-bindgen"}
@@ -62,97 +61,126 @@ def toolchain():
             actual = subprocess.check_output([candidate, "--version"], text=True).strip()
             if actual == f"wasm-bindgen {version}":
                 return candidate, version
+    if offline:
+        raise RuntimeError(f"Put wasm-bindgen {version} on PATH for the offline build")
     run("cargo", "install", "wasm-bindgen-cli", "--version", version,
         "--locked", "--root", tools_root)
     return str(local), version
 
 
-def find_font(explicit):
-    if explicit:
-        candidates = [explicit]
-    else:
-        candidates = [
-            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-            Path("/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"),
-            Path("/usr/local/share/fonts/DejaVuSans.ttf"),
-            Path.home() / ".fonts/DejaVuSans.ttf",
-            Path("/Library/Fonts/DejaVuSans.ttf"),
-        ]
-        if shutil.which("fc-match"):
-            found = subprocess.check_output(
-                ["fc-match", "-f", "%{file}", "DejaVu Sans"], text=True,
-            ).strip()
-            if found and Path(found).name == "DejaVuSans.ttf":
-                candidates.append(Path(found))
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate.resolve()
-    raise RuntimeError("DejaVu Sans was not found; pass --font /path/to/DejaVuSans.ttf")
-
-
-def native_references(samples, font):
+def native_references(samples, font_checks, font_paths, cargo_options):
     native = OUTPUT / "native"
     # JSON basic strings are also TOML basic strings (these values contain no nulls).
-    quote = lambda value: json.dumps(str(value), ensure_ascii=False)
-    lines = [f"font = {quote(font)}", f"output = {quote(native)}"]
-    for sample in samples:
+    def quote(value):
+        return json.dumps(str(value), ensure_ascii=False)
+
+    lines = [f"font = {quote(font_paths[DEFAULT_FONT])}", f"output = {quote(native)}"]
+    by_id = {}
+
+    def add(case_id, sample, font, references):
+        by_id[case_id] = references
         for height, dpi in PRESETS:
             lines.extend([
-                "\n[[cases]]", f"id = {quote(sample['id'])}",
+                "\n[[cases]]", f"id = {quote(case_id)}",
+                f"font = {quote(font_paths[font])}",
                 f"source = {quote(sample['source'])}",
                 f"height = {height}", f"dpi = {dpi}", "[cases.values]",
             ])
             lines.extend(f"{quote(k)} = {quote(v)}" for k, v in sample["values"].items())
+
+    for sample in samples:
+        for font in font_paths:
+            if font == DEFAULT_FONT:
+                ref = sample["references"]
+            else:
+                ref = sample["fontReferences"].setdefault(font, {})
+            add(f"{sample['id']}--{font.replace(':', '-')}", sample, font, ref)
+    for case in font_checks:
+        add(case["id"], case, case["fontId"], case["references"])
+
     request = OUTPUT / "request.toml"
     request.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    run("cargo", "run", "--release", "--locked", "-p", "ptouch-render",
+    run("cargo", "run", "--release", *cargo_options, "-p", "ptouch-render",
         "--example", "wasm-demo-references", "--target-dir", TARGET, "--", request)
     manifest = tomllib.loads((native / "manifest.toml").read_text())
-    by_id = {s["id"]: s for s in samples}
     for reference in manifest["references"]:
         if "bitmap" in reference:
             reference["bits"] = encode((native / reference.pop("bitmap")).read_bytes())
-        by_id[reference.pop("id")]["references"][reference.pop("key")] = reference
+        by_id[reference.pop("id")][reference.pop("key")] = reference
+    return len(manifest["references"])
+
+
+def write_packs(common, labler):
+    release = HERE / "release.json"
+    info = json.loads(release.read_text(encoding="utf-8")) if release.is_file() else {}
+    prefix = info.get("downloadBase", "")
+    revision = info.get("revision", "")[:12]
+    suffix = f"-{revision}" if revision else ""
+    outputs = (
+        (f"ptouch-icons{suffix}.json", "Download icon collections", common),
+        (f"ptouch-labler-v1.4.0{suffix}.json", "Download LaBLEr assets", labler),
+    )
+    downloads = {"packs": []}
+    for name, label, payload in outputs:
+        (OUTPUT / name).write_text(json_text(payload) + "\n", encoding="utf-8")
+        downloads["packs"].append({"name": label, "url": prefix + name})
+    if revision:
+        downloads["source"] = {"name": f"Corresponding source ({revision})",
+                               "url": prefix + f"ptouch-wasm-source-{revision}.tar.gz"}
+    return downloads
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--font", type=Path, help="path to a local DejaVuSans.ttf")
+    parser.add_argument("--offline", action="store_true", help="use local build tools and Cargo sources")
     args = parser.parse_args()
-    font = find_font(args.font)
+    cargo_options = ["--locked"] + (["--offline"] if args.offline else [])
+    assets, common, labler, font_paths = build_catalog()
+    fallbacks = fallback_assets()
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    bindgen, version = toolchain()
-    run("cargo", "rustc", "-p", "ptouch-render", "--lib", "--release", "--locked",
+    bindgen, version = toolchain(args.offline)
+    run("cargo", "rustc", "-p", "ptouch-render", "--lib", "--release", *cargo_options,
         "--features", "wasm", "--target", "wasm32-unknown-unknown",
         "--target-dir", TARGET, "--crate-type", "cdylib")
     bindings = OUTPUT / "bindings"
-    run(bindgen, "--target", "no-modules", "--no-typescript", "--out-name", "renderer",
-        "--out-dir", bindings,
+    run(bindgen, "--target", "no-modules", "--out-name", "renderer", "--out-dir", bindings,
         TARGET / "wasm32-unknown-unknown/release/ptouch_render.wasm")
+    wasm = (bindings / "renderer_bg.wasm").read_bytes()
+    sources = [path.read_bytes() for path in font_paths.values()]
+    sources += [base64.b64decode(font["bytes"]) for font in fallbacks]
+    sources.append((ASSETS / "material/material_icons.ttf").read_bytes())
+    sources.extend(icon["svg"].encode("utf-8") for icon in assets["icons"])
+    if any(source in wasm for source in sources):
+        raise RuntimeError("An asset is embedded in the WASM artifact")
+
     samples = [{"id": key, "title": title, "description": description,
                 "source": (ROOT / "examples" / f"{key}.ptl").read_text(),
-                "values": values, "references": {}}
+                "values": values, "references": {}, "fontReferences": {}}
                for key, title, description, values in SAMPLES]
     font_checks = [{
-        "id": "font-fallbacks", "source": samples[0]["source"],
-        "values": {"port1": "中", "port2": "🦀", "port3": "A1"}, "references": {},
-    }]
-    native_references(samples + font_checks, font)
+        "id": f"font-fallbacks-{font.replace(':', '-')}", "fontId": font,
+        "source": samples[0]["source"], "references": {},
+        "values": {"port1": "中", "port2": "🦀",
+                   "port3": "A1 \uf120" if font == "firacode-nerd-font-mono" else "A1"},
+    } for font in font_paths]
+    references = native_references(samples, font_checks, font_paths, cargo_options)
     bundle = {
         "bindgenVersion": version,
-        "wasm": encode((bindings / "renderer_bg.wasm").read_bytes()),
-        "font": {"name": font.name, "bytes": encode(font.read_bytes())},
+        "wasm": encode(wasm),
+        "assets": assets,
+        "fallbacks": fallbacks,
+        "defaultFont": DEFAULT_FONT,
         "samples": samples,
         "fontChecks": font_checks,
         "presets": [{"height": h, "dpi": d, "key": f"{h}@{d}"} for h, d in PRESETS],
-        "licenses": "\n\n".join((ROOT / p).read_text() for p in [
-            "LICENSE", "LICENSE-MIT", "demo/wasm/FONT-LICENSE.txt",
-        ]),
+        "licenses": "\n\n".join((ROOT / p).read_text() for p in ("LICENSE", "LICENSE-MIT")),
+        "downloads": write_packs(common, labler),
     }
     replacements = {
         "@@STYLE@@": (HERE / "style.css").read_text(),
         "@@BUNDLE@@": json_for_html(bundle),
         "@@BINDINGS@@": (bindings / "renderer.js").read_text(),
+        "@@PICKER@@": (HERE / "asset-picker.js").read_text(),
         "@@APP@@": (HERE / "app.js").read_text(),
     }
     page = (HERE / "index.html").read_text()
@@ -164,16 +192,13 @@ def main():
     temporary.write_text(page, encoding="utf-8")
     destination = OUTPUT / "index.html"
     temporary.replace(destination)
-    references = [r for s in samples for r in s["references"].values()]
-    errors = sum("error" in r for r in references)
     print(f"Built {destination} ({destination.stat().st_size / 1024 / 1024:.1f} MiB)")
-    print(f"Native references: {len(references) - errors} bitmaps, {errors} expected layout errors")
-    print(f"Font fallback checks: {len(font_checks) * len(PRESETS)} mixed CJK/emoji/Latin references")
-    print("Open this file directly in Firefox. The page needs no network connection.")
+    print(f"WASM: {len(wasm) / 1024 / 1024:.1f} MiB. Native references: {references}.")
+    print("Open the HTML directly in Firefox to use the picker offline.")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
+    except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f"Build failed: {error}")
