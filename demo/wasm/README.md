@@ -1,5 +1,13 @@
 # Offline renderer demo
 
+This temporary `ephemeral/wasm-renderer-demo` branch includes the built
+[standalone.html](standalone.html) for remote review. Download its raw file,
+save it as HTML and open it in Firefox; no build is needed.
+
+Fix any WASM renderer problems on the single `feat/wasm-renderer` branch,
+then bring those fixes into the demo branch and rebuild the HTML snapshot.
+Keep demo interface changes on the demo branch.
+
 Build from the repository root:
 
 ```sh
@@ -10,7 +18,9 @@ Double-click `target/wasm-demo/index.html`, or open that file in Firefox.
 The HTML contains the bindings, WASM, DejaVu Sans, four sample layouts and
 16 native references. It works from `file://` without a server, Node.js,
 network access or a printer. The page's content security policy blocks
-network connections. All generated files stay under the ignored `target/`.
+network connections. Builds write generated files under the ignored
+`target/`; `standalone.html` is a committed snapshot only on this temporary
+preview branch.
 
 Building requires Python 3.11+, Cargo, rustup and a local DejaVu Sans font.
 The build installs the WASM target if missing, and installs the exact
