@@ -13,7 +13,7 @@ repository.workspace = true
 
 [features]
 default = []
-wasm = ["dep:wasm-bindgen"]
+wasm = ["dep:js-sys", "dep:wasm-bindgen"]
 
 [dependencies]
 ptouch-tape = { path = "../ptouch-tape" }
@@ -33,3 +33,4 @@ barcoders = { version = "2.0", default-features = false, features = ["std"] }
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
 datamatrix = { version = "0.3", default-features = false }
 wasm-bindgen = { version = "0.2", optional = true }
+js-sys = { version = "0.3", optional = true }

@@ -1046,7 +1046,10 @@ For the same font on every host, pass the font file to
 `LabelDocument::from_toml_str_with_renderer`. This also supplies the font
 for embedded SVG text.
 Use `TextRenderer::with_bundled_fallbacks` to additionally load the CJK and
-emoji fonts used by the WASM renderer and GUI editing interface.
+emoji fonts used by the GUI editing interface.
+The WASM API accepts the page's own fonts as `new Renderer(primaryFont, fallbacks)`,
+with a `Uint8Array` for each font file. The optional fallback array is shared
+by label text and embedded SVG text.
 
 ## Protocol References
 

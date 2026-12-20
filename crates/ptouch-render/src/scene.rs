@@ -65,7 +65,7 @@ fn layout_error(message: &str) -> RenderError {
     RenderError::Layout(message.into())
 }
 
-fn has_scene(elements: &[LabelElement]) -> bool {
+pub(crate) fn has_scene(elements: &[LabelElement]) -> bool {
     elements
         .iter()
         .any(|element| element.as_object().is_some_and(|o| o.scene.is_some()))

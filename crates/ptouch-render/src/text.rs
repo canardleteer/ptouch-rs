@@ -146,7 +146,8 @@ impl TextRenderer {
         )
     }
 
-    fn with_font_fallbacks(bytes: Vec<u8>, fallbacks: &[&[u8]]) -> Result<Self> {
+    /// Use a primary font and explicit fallback files for text and SVGs.
+    pub fn with_font_fallbacks(bytes: Vec<u8>, fallbacks: &[&[u8]]) -> Result<Self> {
         use cosmic_text::fontdb;
         use resvg::usvg::fontdb as svg;
 

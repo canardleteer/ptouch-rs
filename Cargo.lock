@@ -3211,6 +3211,7 @@ dependencies = [
  "datamatrix",
  "flate2",
  "image",
+ "js-sys",
  "log",
  "ptouch-tape",
  "qrcode",
