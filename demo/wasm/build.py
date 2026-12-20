@@ -133,12 +133,17 @@ def main():
                 "source": (ROOT / "examples" / f"{key}.ptl").read_text(),
                 "values": values, "references": {}}
                for key, title, description, values in SAMPLES]
-    native_references(samples, font)
+    font_checks = [{
+        "id": "font-fallbacks", "source": samples[0]["source"],
+        "values": {"port1": "中", "port2": "🦀", "port3": "A1"}, "references": {},
+    }]
+    native_references(samples + font_checks, font)
     bundle = {
         "bindgenVersion": version,
         "wasm": encode((bindings / "renderer_bg.wasm").read_bytes()),
         "font": {"name": font.name, "bytes": encode(font.read_bytes())},
         "samples": samples,
+        "fontChecks": font_checks,
         "presets": [{"height": h, "dpi": d, "key": f"{h}@{d}"} for h, d in PRESETS],
         "licenses": "\n\n".join((ROOT / p).read_text() for p in [
             "LICENSE", "LICENSE-MIT", "demo/wasm/FONT-LICENSE.txt",
@@ -163,6 +168,7 @@ def main():
     errors = sum("error" in r for r in references)
     print(f"Built {destination} ({destination.stat().st_size / 1024 / 1024:.1f} MiB)")
     print(f"Native references: {len(references) - errors} bitmaps, {errors} expected layout errors")
+    print(f"Font fallback checks: {len(font_checks) * len(PRESETS)} mixed CJK/emoji/Latin references")
     print("Open this file directly in Firefox. The page needs no network connection.")
 
 

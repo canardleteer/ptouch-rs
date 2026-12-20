@@ -15,8 +15,9 @@ python3 demo/wasm/build.py
 ```
 
 Double-click `target/wasm-demo/index.html`, or open that file in Firefox.
-The HTML contains the bindings, WASM, DejaVu Sans, four sample layouts and
-16 native references. It works from `file://` without a server, Node.js,
+The HTML contains the bindings, WASM, DejaVu Sans, the GUI's bundled Droid
+Sans Fallback and Noto Emoji fonts, four sample layouts and 16 sample native
+references. It works from `file://` without a server, Node.js,
 network access or a printer. The page's content security policy blocks
 network connections. Builds write generated files under the ignored
 `target/`; `standalone.html` is a committed snapshot only on this temporary
@@ -33,11 +34,18 @@ Subsequent builds reuse the installed tools and Cargo caches.
 Choose a sample and an output preset to compare pixels, element bounds and
 diagnostics. References cover 70, 76 and 128 dots at 180 DPI, and 150 dots
 at 360 DPI, with `PORT 01`, `PORT 02` and `UPLINK` as the patch panel values.
-The native generator runs `TextRenderer::with_font_bytes` and
+The native generator runs `TextRenderer::with_bundled_fallbacks` and
 `render_document` independently of the WASM bindings. It records layout
 errors as reference results too; an error matching native output is an
 expected result, not a failed comparison. The separate native PNGs, packed
 bitmaps and manifest are in `target/wasm-demo/native/`.
+
+The primary font supplies ordinary Latin text. Droid Sans Fallback and Noto
+Emoji fill missing CJK and emoji glyphs in labels and SVGs; both remain
+available when the primary font is replaced. Four additional native
+references with mixed Latin, CJK and emoji text verify browser fallback
+rendering at every preset. Try `中` and `🦀` in the patch panel values to see
+the bundled fonts render without installing them on your computer.
 
 Compare mode places both images in one scrollable workspace with the same
 origin and scale. Difference mode highlights changed or missing pixels in
@@ -64,8 +72,9 @@ python3 demo/wasm/verify.py
 The check uses Python's standard library to drive headless Firefox. It sets
 Firefox offline before opening the HTML directly from disk, checks all
 16 comparisons and expected errors, exercises editing and recovery, file
-selection and drop, font replacement, zoom, synchronized comparison and PNG
-download, and saves desktop/narrow/difference screenshots under
+selection and drop, font replacement with CJK/emoji fallbacks retained,
+mixed-font rendering against native references, zoom, synchronized comparison
+and PNG download, and saves desktop/narrow/difference/font screenshots under
 `target/wasm-demo/`. A temporary copy with one altered native pixel verifies
 that the difference counter and highlight can detect a mismatch; additional
 copies exercise mismatched dimensions and bounds. No server serves the
@@ -76,4 +85,5 @@ version that supports `--allow-system-access` so the check can set the
 browser's actual offline state.
 
 The embedded licenses are available under **About & licenses**. The demo
-uses the renderer's existing licenses and includes the DejaVu font notice.
+uses the renderer's existing licenses and includes the DejaVu, Droid Sans
+Fallback (Apache-2.0), and Noto Emoji (OFL-1.1) notices.

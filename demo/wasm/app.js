@@ -387,7 +387,7 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }, "image/png");
     });
-    $("licenses").textContent = bundle.licenses;
+    $("licenses").textContent = `${bundle.licenses}\n\n${wasm_bindgen.Renderer.bundledFontLicenses()}`;
     document.querySelectorAll("input:disabled, select:disabled, textarea:disabled, button:disabled").forEach((element) => { element.disabled = false; });
     $("reset-font").disabled = true;
     loadSample(bundle.samples[0]);

@@ -70,7 +70,7 @@ struct Manifest {
 fn generate(request: Request) -> std::result::Result<(), Box<dyn Error>> {
     let font = fs::read(&request.font)?;
     // An invalid build font is a build failure, never an expected layout error.
-    TextRenderer::with_font_bytes(font.clone())?;
+    TextRenderer::with_bundled_fallbacks(font.clone())?;
     fs::create_dir_all(&request.output)?;
     let mut references = Vec::new();
     for case in request.cases {
@@ -85,7 +85,7 @@ fn generate(request: Request) -> std::result::Result<(), Box<dyn Error>> {
             bounds: Vec::new(),
         };
         let rendered = (|| -> Result<_> {
-            let mut renderer = TextRenderer::with_font_bytes(font.clone())?;
+            let mut renderer = TextRenderer::with_bundled_fallbacks(font.clone())?;
             let mut document = LabelDocument::from_toml_str_with_renderer(&case.source, &renderer)?;
             if !case.values.is_empty() {
                 document.apply_values(&case.values);
