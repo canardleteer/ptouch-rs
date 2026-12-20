@@ -295,12 +295,15 @@
   }
 
   function replaceFont(font) {
-    const bytes = font.localBytes ?? (font.id === bundle.defaultFont ? defaultFont : decode(font.bytes));
-    const next = new wasm_bindgen.Renderer(bytes, fallbackFonts);
+    const bytes = font.origin === "wasm" ? null :
+      font.localBytes ?? (font.id === bundle.defaultFont ? defaultFont : decode(font.bytes));
+    const next = font.origin === "wasm"
+      ? wasm_bindgen.Renderer.fromBundledFont(font.id, fallbackFonts)
+      : new wasm_bindgen.Renderer(bytes, fallbackFonts);
     const previous = state.renderer;
     state.renderer = next;
     previous.free();
-    const isDefault = font.id === bundle.defaultFont || (bytes.length === defaultFont.length &&
+    const isDefault = font.id === bundle.defaultFont || (bytes?.length === defaultFont.length &&
       bytes.every((value, i) => value === defaultFont[i]));
     state.fontId = isDefault ? bundle.defaultFont : font.id;
     $("font-name").textContent = font.name;
@@ -416,12 +419,15 @@
     state.renderer = new wasm_bindgen.Renderer(defaultFont, fallbackFonts);
     picker = createAssetPicker(bundle.assets, {
       selectFont: replaceFont, previewIcon, appendIcon, openPack: queueFiles,
+      readBundledAsset: (id) => wasm_bindgen.Renderer.bundledAsset(id),
       showNotices: (notices) => {
         $("licenses").textContent = [bundle.licenses,
           ...bundle.fallbacks.map((font) => font.name + "\n\n" + font.notices),
           ...notices].join("\n\n");
       },
     });
+    const compiled = JSON.parse(wasm_bindgen.Renderer.bundledAssets());
+    if (compiled.fonts.length || compiled.icons.length) picker.addPack(compiled, "wasm");
     $("font-choice").value = bundle.defaultFont;
     $("pack-downloads").append(...bundle.downloads.packs.map(downloadLink));
     if (bundle.downloads.source) $("source-download").append(downloadLink(bundle.downloads.source));

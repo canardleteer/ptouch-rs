@@ -2,16 +2,19 @@
 
 Download the raw [standalone.html](standalone.html) from the temporary viewer branch
 and open it in Firefox. It contains the renderer, five selectable fonts, the CJK
-and emoji fallback fonts, starter icons, and the native comparisons.
+and emoji fallback fonts, starter icons, and the native comparisons. In the
+picker, `Atkinson Hyperlegible · WASM` and `Label tape · WASM` come from the
+compiled module. Try those alongside `DejaVu Sans · HTML` and the starter
+icon collections.
 
 For more fonts and icons, download a JSON pack and choose **Fonts & icons → Open
 asset pack**. The LaBLEr pack includes Caveat, Comfortaa, Oswald, Pacifico, Zilla
 Slab, and 2,122 searchable Material Icons. The other pack includes Font Awesome
 Free Solid, Octicons, and Devicons. [Downloads and corresponding source](downloads/README.md)
 
-Choose a primary font in the picker or open a local TTF, OTF, or TTC. The renderer
-receives that font and the exact Droid Sans Fallback and Noto Emoji files from
-the page. Try `中` and `🦀` in a patch panel field to see both fallbacks. Select
+Choose a primary font in the picker or open a local TTF, OTF, or TTC. The page
+supplies Droid Sans Fallback and Noto Emoji for every primary font. Try `中` and
+`🦀` in a patch panel field to see both fallbacks. Select
 FiraCode Nerd Font Mono to use glyphs copied from the [Nerd Fonts cheat sheet](https://www.nerdfonts.com/cheat-sheet).
 
 Choose an icon in the picker to add it at the end of a label. **Save .ptl** embeds
@@ -34,6 +37,11 @@ bindings, WASM, asset packs, and native fixtures under `target/wasm-demo/`.
 The build uses the exact wasm-bindgen CLI version in `Cargo.lock` and installs it
 if needed. Use `--offline` once the Rust target, matching CLI, and Cargo sources
 are available locally.
+
+The demo builds with `wasm-assets` and reads [embedded-assets.toml](embedded-assets.toml)
+to add the sample icon to the basic font. Use `--asset-manifest /path/to/assets.toml`
+to try your own fonts and SVGs. Use `--page-assets-only` to supply the entire
+catalog from the HTML and downloadable packs.
 
 Compare mode stacks native and WASM output at one scale. Difference mode marks
 changed pixels in pink. The native generator uses the same primary and fallback
@@ -98,6 +106,12 @@ one image, and `appendImage` places it at a physical position measured from the
 design origin. The result is a layout you can render or serialize with `toPtl()`.
 To build an inline viewer, pass the WASM bytes to `wasm_bindgen.initSync({module:
 wasmBytes})` and reuse the same font and image calls.
+
+For a module built with `wasm-assets`, `Renderer.fromBundledFont()` starts with
+the compiled-in default. Use `Renderer.bundledAssets()` to read the JSON
+catalog and `Renderer.bundledAsset(id)` to get an icon or font's bytes.
+The same page can use compiled assets and files it supplies at runtime.
+[Build manifest and asset API](../../crates/ptouch-render/WASM.md)
 
 ### Asset packs
 

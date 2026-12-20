@@ -221,9 +221,30 @@ def check_canvas(browser, reference, fallback_boxes_only=False):
 
 def check_assets(browser, page, temporary):
     bundle = read_bundle(page)
+    # WebDriver's script realm cannot access the page's lexical WASM binding.
+    compiled = browser.script("""
+        const probe = document.createElement('script');
+        probe.textContent = 'document.body.dataset.compiledAssets = wasm_bindgen.Renderer.bundledAssets()';
+        document.head.append(probe);
+        const catalog = JSON.parse(document.body.dataset.compiledAssets);
+        delete document.body.dataset.compiledAssets;
+        probe.remove();
+        return catalog;
+    """)
+    if bundle["wasmAssets"]:
+        assert compiled["defaultFont"] == "atkinson-hyperlegible"
+        assert all(font["id"] != compiled["defaultFont"] for font in bundle["assets"]["fonts"])
+        assert browser.script("""
+            const option = document.querySelector('#font-choice option[value="atkinson-hyperlegible"]');
+            return option.textContent.endsWith('WASM');
+        """)
+    else:
+        assert compiled["defaultFont"] is None and not compiled["fonts"] and not compiled["icons"]
     packs = [page.parent / item["url"].rsplit("/", 1)[-1] for item in bundle["downloads"]["packs"]]
     packs = [path if path.is_file() else path.parent / "downloads" / path.name for path in packs]
     browser.click("#assets-open")
+    if bundle["wasmAssets"]:
+        browser.screenshot("asset-origins.png")
     browser.file("#pack-input", packs[0])
     assert "Opened " in browser.snapshot()["files"], browser.snapshot()
     browser.file("#pack-input", packs[1])
@@ -249,13 +270,15 @@ def check_assets(browser, page, temporary):
     browser.click("#reset-font")
     browser.click('[data-sample="patch-panel"]')
     browser.change("#preset", "76@180", "change")
-    icon_examples = (
+    icon_examples = [
         ("fa7-solid", "terminal", "terminal"),
         ("octicon", "tag-24", "tag"),
         ("devicons", "rust", "rust"),
         # The exact LaBLEr keyword finds an icon outside the starter gallery.
         ("material-icons", "10k", "milestone"),
-    )
+    ]
+    if any(icon["id"] == "demo:label-tape" for icon in compiled["icons"]):
+        icon_examples.insert(0, ("ptouch-demo", "label-tape", "cartridge"))
     for group, name, query in icon_examples:
         browser.click("#assets-open")
         browser.click('[data-assets-tab="icons"]')
@@ -269,8 +292,11 @@ def check_assets(browser, page, temporary):
         """, group, query)
         if group == "material-icons":
             browser.screenshot("asset-picker.png")
-        selector = f'[data-icon="{group}:{name}"]'
+        icon_id = "demo:label-tape" if group == "ptouch-demo" else f"{group}:{name}"
+        selector = f'[data-icon="{icon_id}"]'
         assert browser.script("const button = document.querySelector(arguments[0]); return button && !button.disabled", selector)
+        if group == "ptouch-demo":
+            assert browser.script("return document.querySelector(arguments[0]).textContent.endsWith('WASM')", selector)
         browser.click(selector)
         assert not browser.script("return document.getElementById('asset-dialog').open"), browser.snapshot()
     assert "Google LLC" in browser.script("return document.getElementById('credit-text').value")
@@ -309,7 +335,7 @@ def check_assets(browser, page, temporary):
         browser.change("#preset", ref["key"], "change")
         ref["bits"] = base64.b64encode((native_dir / ref["bitmap"]).read_bytes()).decode()
         check_canvas(browser, ref)
-    print("Verified icon search, four inserted collections, PTL export and reopen without packs, credits, and native parity at 180/360 DPI", flush=True)
+    print(f"Verified icon search, {len(icon_examples)} embedded icons, portable PTL and credits, and native parity at 180/360 DPI", flush=True)
 
 
 def verify(browser, page, temporary, replacement_font):

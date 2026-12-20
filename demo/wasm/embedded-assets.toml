@@ -1,0 +1,14 @@
+# The optional icon demonstrates bundling in addition to the basic font.
+[[icons]]
+id = "demo:label-tape"
+name = "Label tape"
+path = "assets/wasm/label-tape.svg"
+keywords = ["roll", "cartridge"]
+credit = "ptouch-demo"
+
+[credits.ptouch-demo]
+name = "P-touch viewer"
+author = "ptouch-rs contributors"
+license = "MIT"
+source = "https://github.com/canardleteer/ptouch-rs/tree/ephemeral/wasm-renderer-demo/demo/wasm"
+notice = "../../LICENSE-MIT"

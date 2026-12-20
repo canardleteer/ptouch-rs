@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 "use strict";
 
-function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openPack, showNotices }) {
+function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openPack, readBundledAsset, showNotices }) {
   const $ = (id) => document.getElementById(id);
   const fonts = new Map();
   const icons = new Map();
   const groups = new Map();
+  const origins = { page: "HTML", wasm: "WASM", pack: "Asset pack", file: "Local file" };
   const svgNamespace = "http://www.w3.org/2000/svg";
   const svgElements = new Set(["svg", "g", "path", "rect", "circle", "ellipse", "line",
     "polyline", "polygon", "defs", "linearGradient", "radialGradient", "stop",
@@ -46,6 +47,7 @@ function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openP
   }
 
   function encodeIcon(icon) {
+    if (!icon.attribution) return new TextEncoder().encode(icon.svg);
     const root = iconDocument(icon.svg);
     const doc = root.ownerDocument;
     const metadata = doc.createElementNS(svgNamespace, "metadata");
@@ -66,7 +68,7 @@ function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openP
       credit.name && credit.author && credit.license && /^https:\/\//.test(credit.source) && credit.notices;
   }
 
-  function addPack(pack) {
+  function addPack(pack, origin = "pack") {
     if (pack?.version !== 1 || typeof pack.name !== "string" || !pack.name.trim() ||
         !Array.isArray(pack.fonts) || !Array.isArray(pack.icons) || !pack.credits ||
         !(pack.fonts.length || pack.icons.length)) {
@@ -77,28 +79,33 @@ function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openP
       const ids = new Set();
       for (const entry of entries) {
         if (!entry || typeof entry.id !== "string" || !/^[a-z0-9][a-z0-9:_-]*$/i.test(entry.id) ||
-            typeof entry.name !== "string" || !entry.name.trim() || ids.has(entry.id) ||
-            !Object.hasOwn(pack.credits, entry.credit) || !validCredit(pack.credits[entry.credit])) {
+            typeof entry.name !== "string" || !entry.name.trim() || ids.has(entry.id)) {
+          throw new Error("The pack contains an invalid asset or missing credit.");
+        }
+        const attribution = Object.hasOwn(pack.credits, entry.credit) ? pack.credits[entry.credit] : null;
+        if (!(origin === "wasm" && entry.credit == null) && !validCredit(attribution)) {
           throw new Error("The pack contains an invalid asset or missing credit.");
         }
         ids.add(entry.id);
-        const attribution = pack.credits[entry.credit];
-        const asset = { ...entry, attribution };
+        const asset = { ...entry, attribution, origin };
+        if (origin === "wasm" && known === icons) {
+          asset.svg = new TextDecoder("utf-8", { fatal: true }).decode(readBundledAsset(entry.id));
+        }
         const previous = known.get(entry.id);
         if (previous) {
-          if (JSON.stringify(previous) !== JSON.stringify(asset)) {
+          if (JSON.stringify(previous) !== JSON.stringify({ ...asset, origin: previous.origin })) {
             throw new Error("The asset " + entry.id + " is already loaded with different data.");
           }
           continue;
         }
         if (known === icons) {
-          if (typeof entry.svg !== "string" || !Array.isArray(entry.keywords) ||
+          if (typeof asset.svg !== "string" || !Array.isArray(entry.keywords) ||
               !entry.keywords.every((keyword) => typeof keyword === "string")) {
             throw new Error("The pack contains invalid icon data.");
           }
-          iconDocument(entry.svg);
-        } else if (typeof entry.bytes !== "string" || !entry.bytes || entry.bytes.length % 4 ||
-                   !/^[A-Za-z0-9+/]+={0,2}$/.test(entry.bytes)) {
+          iconDocument(asset.svg);
+        } else if (origin !== "wasm" && (typeof entry.bytes !== "string" || !entry.bytes ||
+                   entry.bytes.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(entry.bytes))) {
           throw new Error("The pack contains invalid font bytes.");
         }
         pending.push([known, asset]);
@@ -107,7 +114,7 @@ function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openP
 
     for (const [known, asset] of pending) {
       known.set(asset.id, asset);
-      if (known === icons) groups.set(asset.credit, asset.attribution.name);
+      if (known === icons) groups.set(asset.credit ?? "wasm", asset.attribution?.name ?? "WASM assets");
     }
     refreshChoices();
     showNotices([...new Set([...fonts.values(), ...icons.values()].map((asset) => asset.attribution)
@@ -116,7 +123,8 @@ function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openP
 
   function refreshChoices() {
     const currentGroup = $("icon-group").value;
-    $("font-choice").replaceChildren(...Array.from(fonts.values(), (font) => new Option(font.name, font.id)));
+    $("font-choice").replaceChildren(...Array.from(fonts.values(), (font) =>
+      new Option(font.name + " · " + origins[font.origin], font.id)));
     if (activeFont) $("font-choice").value = activeFont;
     $("icon-group").replaceChildren(new Option("All sets", ""),
       ...Array.from(groups, ([id, name]) => new Option(name, id)));
@@ -132,7 +140,7 @@ function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openP
 
   function addLocalFont(bytes, name) {
     const id = "local:" + localCount;
-    const font = { id, name, localBytes: bytes };
+    const font = { id, name, localBytes: bytes, origin: "file" };
     selectFont(font);
     localCount++;
     fonts.set(id, font);
@@ -157,8 +165,8 @@ function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openP
     const query = normalize($("icon-search").value).trim().split(/\s+/).filter(Boolean);
     const group = $("icon-group").value;
     const results = [...icons.values()].filter((icon) => {
-      if (group && icon.credit !== group) return false;
-      const search = normalize([icon.name, icon.attribution.name, ...icon.keywords].join(" "));
+      if (group && (icon.credit ?? "wasm") !== group) return false;
+      const search = normalize([icon.name, icon.attribution?.name, ...icon.keywords].join(" "));
       return query.every((term) => search.includes(term));
     });
     const lastPage = Math.max(0, Math.ceil(results.length / pageSize) - 1);
@@ -168,11 +176,12 @@ function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openP
       button.type = "button";
       button.className = "icon-tile";
       button.dataset.icon = icon.id;
-      button.title = icon.attribution.name + " · " + icon.attribution.license;
+      button.title = [icon.attribution?.name, icon.attribution?.license, origins[icon.origin]]
+        .filter(Boolean).join(" · ");
       const canvas = document.createElement("canvas");
       canvas.setAttribute("aria-hidden", "true");
       const title = document.createElement("span");
-      title.textContent = normalize(icon.name);
+      title.textContent = normalize(icon.name) + (icon.origin === "wasm" ? " · WASM" : "");
       title.className = "icon-title";
       try {
         previewIcon(canvas, new TextEncoder().encode(icon.svg));
@@ -233,7 +242,7 @@ function createAssetPicker(initial, { selectFont, previewIcon, appendIcon, openP
     if (!$("icons-panel").hidden) showIconPage();
   });
 
-  addPack(initial);
+  addPack(initial, "page");
   activeFont = $("font-choice").value;
   return { addPack, addLocalFont, useFont };
 }

@@ -5,6 +5,7 @@
     "url": "https://codeload.github.com/vorillaz/devicons/tar.gz/9a4bc2db2092a2754616432d2cac6ed70098fb07"
   },
   "fonts/AtkinsonHyperlegible-Regular.ttf": {
+    "path": "crates/ptouch-render/assets/fonts/AtkinsonHyperlegible-Regular.ttf",
     "sha256": "7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669",
     "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/atkinsonhyperlegible/AtkinsonHyperlegible-Regular.ttf"
   },
@@ -62,6 +63,7 @@
     "url": "https://raw.githubusercontent.com/toolicious/labler/68d8110fdfcf47c1fa98475eed4931cdece8ea36/app/src/main/assets/icons/material_icons.txt"
   },
   "notices/atkinsonhyperlegible.txt": {
+    "path": "crates/ptouch-render/assets/fonts/AtkinsonHyperlegible-OFL.txt",
     "sha256": "f32d22b3908fcad2c86a74000614ec22e6a7f66ea7e867e616026a27aebdc143",
     "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/atkinsonhyperlegible/OFL.txt"
   },

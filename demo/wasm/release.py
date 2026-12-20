@@ -69,12 +69,14 @@ def vendor_crates(source, offline):
     (source / ".cargo/config.toml").write_text(config, encoding="utf-8")
 
 
-def module_zip(build, output, source_url):
+def module_zip(build, output, source, source_url):
     with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
-        for name in ("renderer.js", "renderer.d.ts", "renderer_bg.wasm", "renderer_bg.wasm.d.ts"):
+        for name in ("renderer.js", "renderer.d.ts", "renderer_bg.wasm", "renderer_bg.wasm.d.ts",
+                     "ASSET-LICENSES.txt"):
             archive.write(build / "bindings" / name, name)
         for name in ("LICENSE", "LICENSE-MIT"):
-            archive.write(ROOT / name, name)
+            archive.write(source / name, name)
+        archive.write(source / "crates/ptouch-render/WASM.md", "WASM.md")
         archive.writestr("SOURCE.txt", "GPL-3.0-or-later Corresponding Source\n" + source_url + "\n")
 
 
@@ -118,7 +120,7 @@ def main():
         for name in packs:
             shutil.copyfile(build / name, output / name)
         module = f"ptouch-wasm-{revision}.zip"
-        module_zip(build, output / module, source_url)
+        module_zip(build, output / module, stage, source_url)
     (output / "README.md").write_text(
         f"# WASM viewer downloads\n\nBuilt from commit {commit}.\n\n"
         f"- [Corresponding source archive]({archive_name}.tar.gz)\n"

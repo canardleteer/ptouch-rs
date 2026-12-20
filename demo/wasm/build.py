@@ -34,6 +34,45 @@ def run(*args):
     subprocess.run(list(map(str, args)), cwd=ROOT, check=True)
 
 
+def build_wasm(args, cargo_options, bindings, bindgen, assets, font_paths):
+    env = os.environ.copy()
+    features = "wasm"
+    embedded = []
+    notices = []
+    if args.page_assets_only:
+        env.pop("PTOUCH_WASM_ASSETS", None)
+    else:
+        features = "wasm-assets"
+        manifest = args.asset_manifest.resolve()
+        env["PTOUCH_WASM_ASSETS"] = str(manifest)
+        default_manifest = ROOT / "crates/ptouch-render/assets/wasm-default.toml"
+        for path in (default_manifest, manifest):
+            spec = tomllib.loads(path.read_text(encoding="utf-8"))
+            for font in spec.get("fonts", []):
+                source = path.parent / font["path"]
+                font_paths[font["id"]] = source
+                embedded.append(source.read_bytes())
+            for icon in spec.get("icons", []):
+                embedded.append((path.parent / icon["path"]).read_bytes())
+            for credit in spec.get("credits", {}).values():
+                notices.append(credit["name"] + "\n\n" +
+                               (path.parent / credit["notice"]).read_text(encoding="utf-8"))
+
+        # This face is available through Renderer.fromBundledFont in this build.
+        assets["fonts"] = [font for font in assets["fonts"] if font["id"] != "atkinson-hyperlegible"]
+        assets["credits"].pop("atkinsonhyperlegible")
+
+    command = ["cargo", "rustc", "-p", "ptouch-render", "--lib", "--release", *cargo_options,
+               "--features", features, "--target", "wasm32-unknown-unknown",
+               "--target-dir", str(TARGET), "--crate-type", "cdylib"]
+    print("+", " ".join(command), flush=True)
+    subprocess.run(command, cwd=ROOT, env=env, check=True)
+    run(bindgen, "--target", "no-modules", "--out-name", "renderer", "--out-dir", bindings,
+        TARGET / "wasm32-unknown-unknown/release/ptouch_render.wasm")
+    (bindings / "ASSET-LICENSES.txt").write_text("\n\n".join(notices) + "\n", encoding="utf-8")
+    return (bindings / "renderer_bg.wasm").read_bytes(), embedded
+
+
 def json_for_html(value):
     # Embedded templates and tool output must never terminate a script element.
     return (json_text(value).replace("&", "\\u0026").replace("<", "\\u003c")
@@ -133,25 +172,27 @@ def write_packs(common, labler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="use local build tools and Cargo sources")
+    assets_mode = parser.add_mutually_exclusive_group()
+    assets_mode.add_argument("--page-assets-only", action="store_true",
+                             help="supply all viewer assets from the HTML page and packs")
+    assets_mode.add_argument("--asset-manifest", type=Path, default=HERE / "embedded-assets.toml",
+                             help="choose additional assets to compile into WASM")
     args = parser.parse_args()
     cargo_options = ["--locked"] + (["--offline"] if args.offline else [])
     assets, common, labler, font_paths = build_catalog()
     fallbacks = fallback_assets()
     OUTPUT.mkdir(parents=True, exist_ok=True)
     bindgen, version = toolchain(args.offline)
-    run("cargo", "rustc", "-p", "ptouch-render", "--lib", "--release", *cargo_options,
-        "--features", "wasm", "--target", "wasm32-unknown-unknown",
-        "--target-dir", TARGET, "--crate-type", "cdylib")
     bindings = OUTPUT / "bindings"
-    run(bindgen, "--target", "no-modules", "--out-name", "renderer", "--out-dir", bindings,
-        TARGET / "wasm32-unknown-unknown/release/ptouch_render.wasm")
-    wasm = (bindings / "renderer_bg.wasm").read_bytes()
+    wasm, embedded = build_wasm(args, cargo_options, bindings, bindgen, assets, font_paths)
     sources = [path.read_bytes() for path in font_paths.values()]
     sources += [base64.b64decode(font["bytes"]) for font in fallbacks]
     sources.append((ASSETS / "material/material_icons.ttf").read_bytes())
     sources.extend(icon["svg"].encode("utf-8") for icon in assets["icons"])
-    if any(source in wasm for source in sources):
-        raise RuntimeError("An asset is embedded in the WASM artifact")
+    if any(source not in wasm for source in embedded):
+        raise RuntimeError("A configured asset is missing from the WASM artifact")
+    if any(source in wasm for source in sources if source not in embedded):
+        raise RuntimeError("An extra asset is embedded in the WASM artifact")
 
     samples = [{"id": key, "title": title, "description": description,
                 "source": (ROOT / "examples" / f"{key}.ptl").read_text(),
@@ -167,6 +208,7 @@ def main():
     bundle = {
         "bindgenVersion": version,
         "wasm": encode(wasm),
+        "wasmAssets": not args.page_assets_only,
         "assets": assets,
         "fallbacks": fallbacks,
         "defaultFont": DEFAULT_FONT,

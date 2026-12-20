@@ -118,8 +118,12 @@ def pack(name, fonts, icons, credits):
 def build_catalog():
     sources = json.loads((ASSETS / "sources.json").read_text(encoding="utf-8"))
 
+    def asset_path(file):
+        location = sources[file].get("path")
+        return ROOT / location if location else ASSETS / file
+
     def checked(file):
-        content = (ASSETS / file).read_bytes()
+        content = asset_path(file).read_bytes()
         if sha256(content).hexdigest() != sources[file]["sha256"]:
             raise ValueError(f"Asset digest mismatch for {file}")
         return content
@@ -167,7 +171,7 @@ def build_catalog():
 
     font_paths = {}
     def font_entry(id, name, file, group):
-        font_paths[id] = ASSETS / file
+        font_paths[id] = asset_path(file)
         content = checked(file)
         return {"id": id, "name": name, "bytes": encode(content), "credit": group,
                 "sha256": sources[file]["sha256"]}
