@@ -29,12 +29,19 @@ pub struct Renderer {
 
 #[wasm_bindgen]
 impl Renderer {
-    /// Supply a complete font file as a Uint8Array.
+    /// Supply a primary font file as a Uint8Array. Bundled CJK and emoji fonts
+    /// remain available as fallbacks, including for text in SVG images.
     #[wasm_bindgen(constructor)]
     pub fn new(font: Vec<u8>) -> Result<Renderer> {
         Ok(Self {
-            text: TextRenderer::with_font_bytes(font)?,
+            text: TextRenderer::with_bundled_fallbacks(font)?,
         })
+    }
+
+    /// Readable copyright notices and licenses for both embedded fallback fonts.
+    #[wasm_bindgen(js_name = bundledFontLicenses)]
+    pub fn bundled_font_licenses() -> String {
+        crate::font::BUNDLED_FONT_LICENSES.into()
     }
 
     /// Parse a .ptl string and decode embedded images with this renderer's font.
@@ -194,7 +201,7 @@ impl Preview {
 mod tests {
     use super::*;
 
-    const FONT: &[u8] = include_bytes!("../../ptouch-gui/assets/fonts/DroidSansFallback.ttf");
+    const FONT: &[u8] = crate::font::CJK_FALLBACK_FONT;
     const TEMPLATE: &str = include_str!("../../../examples/patch-panel.ptl");
 
     #[test]
@@ -243,6 +250,82 @@ mod tests {
         for head in [0, 56, 65, 4104] {
             assert!(preview.raster(head).is_err());
         }
+    }
+
+    #[test]
+    fn bundled_fonts_cover_labels_and_standalone_and_embedded_svgs() {
+        use crate::font::{CJK_FALLBACK_FONT, EMOJI_FALLBACK_FONT};
+        use base64::Engine;
+
+        for (primary, fallback, text) in [
+            (EMOJI_FALLBACK_FONT, CJK_FALLBACK_FONT, "中"),
+            (CJK_FALLBACK_FONT, EMOJI_FALLBACK_FONT, "🦀"),
+        ] {
+            let mut renderer = Renderer::new(primary.to_vec()).unwrap();
+            let mut native = TextRenderer::with_font_bytes(fallback.to_vec()).unwrap();
+            let mut layout = renderer.parse(TEMPLATE).unwrap();
+            for name in layout.placeholders() {
+                layout.set_value(name, text.into());
+            }
+            let preview = renderer.render(&layout, 76, 180).unwrap();
+            let mut document = LabelDocument::from_toml_str(TEMPLATE).unwrap();
+            document.apply_values(&BTreeMap::from([
+                ("port1".into(), text.into()),
+                ("port2".into(), text.into()),
+                ("port3".into(), text.into()),
+            ]));
+            let expected = render_document(&document, 76, 180, &mut native)
+                .unwrap()
+                .bitmap
+                .unwrap();
+            assert!(
+                preview.rgba().0 == expected.to_rgba_image().into_raw(),
+                "label fallback for {text} must match the font that supplies the glyph"
+            );
+
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+                    <text x="4" y="48" font-size="36" font-family="Unavailable family">{text}</text></svg>"#
+            );
+            let standalone = renderer.render_image(svg.as_bytes(), 64).unwrap();
+            let expected = load_layer_with_fonts(
+                svg.as_bytes(),
+                &ImageLoadOptions {
+                    target_height: Some(64),
+                    ..Default::default()
+                },
+                native.svg_fonts.as_ref(),
+            )
+            .unwrap();
+            assert!(expected.ink.data().iter().any(|&byte| byte != 0));
+            assert!(
+                standalone.rgba().0 == expected.ink.to_rgba_image().into_raw(),
+                "SVG fallback for {text} must match the font that supplies the glyph"
+            );
+
+            let image_data = base64::prelude::BASE64_STANDARD.encode(svg);
+            let source = format!(
+                "version = 1\ntape_width_mm = 12\nfont_name = \"\"\nfont_margin = 0\n\
+                 [[elements]]\ntype = \"image\"\nrotation = 0.0\ntarget_height = 64\nimage_data = \"{image_data}\"\n"
+            );
+            let embedded = renderer.parse(&source).unwrap();
+            let preview = renderer.render(&embedded, 64, 180).unwrap();
+            // Embedded legacy images use a different binarization path from
+            // renderImage, so compare against the native document path too.
+            let document = LabelDocument::from_toml_str_with_renderer(&source, &native).unwrap();
+            let expected = render_document(&document, 64, 180, &mut native)
+                .unwrap()
+                .bitmap
+                .unwrap();
+            assert!(expected.data().iter().any(|&byte| byte != 0));
+            assert!(
+                preview.rgba().0 == expected.to_rgba_image().into_raw(),
+                "embedded SVG fallback for {text} must match native document rendering"
+            );
+        }
+        let licenses = Renderer::bundled_font_licenses();
+        assert!(licenses.contains("Apache License"));
+        assert!(licenses.contains("SIL OPEN FONT LICENSE"));
     }
 
     #[test]

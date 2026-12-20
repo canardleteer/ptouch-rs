@@ -325,14 +325,8 @@ fn editing_format(
                 }],
             });
             for (suffix, bytes) in [
-                (
-                    "cjk",
-                    include_bytes!("../assets/fonts/DroidSansFallback.ttf").as_slice(),
-                ),
-                (
-                    "emoji",
-                    include_bytes!("../assets/fonts/NotoEmoji.ttf").as_slice(),
-                ),
+                ("cjk", ptouch_render::font::CJK_FALLBACK_FONT),
+                ("emoji", ptouch_render::font::EMOJI_FALLBACK_FONT),
             ] {
                 ctx.add_font(FontInsert {
                     name: format!("{key}:{suffix}"),

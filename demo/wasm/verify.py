@@ -178,6 +178,30 @@ def file_fixtures(temporary):
     return image, invalid, bad_font, lbx
 
 
+def check_font_pixels(browser, preset, fallback_boxes_only=False):
+    differences = browser.script("""
+        const bundle=JSON.parse(document.getElementById('demo-data').textContent);
+        const reference=bundle.fontChecks[0].references[arguments[0]];
+        const canvas=document.getElementById('wasm-canvas');
+        if(canvas.width!==reference.width || canvas.height!==reference.height) return -1;
+        const actual=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+        const bits=Uint8Array.from(atob(reference.bits),c=>c.charCodeAt(0));
+        const stride=Math.ceil(reference.width/8);
+        const boxes=arguments[1] ? reference.bounds.slice(0,2)
+            : [{x:0,y:0,width:reference.width,height:reference.height}];
+        let count=0;
+        for(const box of boxes) for(let y=box.y;y<box.y+box.height;y++)
+            for(let x=box.x;x<box.x+box.width;x++) {
+                const value=bits[y*stride+(x>>3)]&(0x80>>(x&7)) ? 0 : 255;
+                const offset=(y*canvas.width+x)*4;
+                if(actual[offset]!==value || actual[offset+1]!==value
+                    || actual[offset+2]!==value || actual[offset+3]!==255) count++;
+            }
+        return count;
+    """, preset, fallback_boxes_only)
+    assert differences == 0, f"Font fallback differs from native at {preset}: {differences} pixels"
+
+
 def verify(browser, page, temporary, replacement_font):
     browser.call("POST", "/window/rect", {"width": 1440, "height": 1100})
     browser.open(page)
@@ -193,6 +217,17 @@ def verify(browser, page, temporary, replacement_font):
             browser.match()
             expected_errors += browser.script("return !document.getElementById('error').hidden")
     print(f"Verified {len(samples) * len(presets)} native comparisons ({expected_errors} expected errors)", flush=True)
+    font_values = browser.script("return JSON.parse(document.getElementById('demo-data').textContent).fontChecks[0].values")
+    browser.click('[data-sample="patch-panel"]')
+    for name, value in font_values.items():
+        browser.change(f'[data-field="{name}"]', value)
+    for preset in presets:
+        browser.change("#preset", preset, "change")
+        check_font_pixels(browser, preset)
+    browser.change("#preset", "76@180", "change")
+    browser.screenshot("fonts.png")
+    assert browser.script("const text=document.getElementById('licenses').textContent; return text.includes('Apache License') && text.includes('SIL OPEN FONT LICENSE')")
+    print("Verified mixed CJK, emoji and Latin against four native font references", flush=True)
     browser.click('[data-sample="patch-panel"]')
     browser.change("#preset", "76@180", "change")
     browser.change('[data-field="port1"]', "SERVER A")
@@ -254,12 +289,17 @@ def verify(browser, page, temporary, replacement_font):
     browser.file("#file-input", lbx)
     assert "Opened import.lbx" in browser.snapshot()["files"], browser.snapshot()
     assert browser.script("return document.getElementById('error').hidden && !document.getElementById('download').disabled"), browser.snapshot()
+    browser.click('[data-sample="patch-panel"]')
+    for name, value in font_values.items():
+        browser.change(f'[data-field="{name}"]', value)
     browser.file("#font-input", replacement_font)
     assert browser.snapshot()["state"] == "unavailable"
     assert browser.script("return !document.getElementById('reset-font').disabled")
+    check_font_pixels(browser, "76@180", fallback_boxes_only=True)
     browser.file("#font-input", bad_font)
     assert "Could not open invalid.ttf" in browser.snapshot()["files"]
     assert browser.script("return document.getElementById('error').hidden")
+    check_font_pixels(browser, "76@180", fallback_boxes_only=True)
     browser.click("#reset-font")
     browser.click('[data-sample="patch-panel"]')
     browser.match()
@@ -272,6 +312,8 @@ def verify(browser, page, temporary, replacement_font):
     browser.click('[data-sample="patch-panel"]')
     browser.click('[data-mode="compare"]')
     browser.call("POST", "/window/rect", {"width": 500, "height": 1000})
+    browser.until(lambda: browser.script("const stage=document.getElementById('stage'); return stage.scrollWidth<=stage.clientWidth && stage.scrollHeight<=stage.clientHeight"),
+                  "fit-to-window after the narrow viewport resize")
     browser.script("window.scrollTo(0,0)")
     browser.screenshot("narrow.png")
     assert browser.script("return window.innerWidth<=500 && document.documentElement.scrollWidth<=window.innerWidth"), "Page overflows the narrow viewport"
