@@ -3218,6 +3218,7 @@ dependencies = [
  "resvg",
  "roxmltree 0.21.1",
  "serde",
+ "serde_json",
  "thiserror 2.0.20",
  "toml",
  "unicode-segmentation",
