@@ -113,7 +113,7 @@ If macOS blocks it, see the [Mac setup guide](docs/macos.md).
 | --- | --- |
 | Set up a printer | [Linux](docs/linux.md) · [Windows](docs/windows.md) · [macOS](docs/macos.md) · [Bluetooth](docs/bluetooth.md) |
 | Design a label | [Editor](docs/gui.md) · [Layout and positioning](docs/layouts.md) · [Import Brother files](docs/layouts.md#import-brother-files) |
-| Automate printing | [Command line](docs/cli.md) · [CSV templates](docs/cli.md#layout-templates-and-batch-printing) |
+| Automate printing | [Command line](docs/cli.md) · [CSV templates](docs/cli.md#layout-templates-and-batch-printing) · [Connect RPC server](docs/server.md) |
 | Develop with ptouch-rs | [Build from source](docs/building.md) · [Rust API and protocol](docs/api.md) |
 
 ### Building

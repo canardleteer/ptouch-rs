@@ -20,17 +20,22 @@ The binaries include libusb through the `rusb` vendored feature.
 
 ## Build and install
 
+The workspace build uses Buf to compile the `ptouch-server` schema. Use
+`nix develop` or install the pinned Buf toolchain on your Cargo `PATH`.
+
 ```sh
+cargo install --locked buf-toolchain --version 1.75.0
 cargo build --release --workspace --locked
 ```
 
-The binaries are `target/release/ptouch` and `target/release/ptouch-gui`.
-On Windows, both have the `.exe` extension. To install them in Cargo's bin
-directory (`~/.cargo/bin` by default), run these commands.
+The binaries in `target/release/` are `ptouch`, `ptouch-gui`, and
+`ptouch-server`. On Windows they have the `.exe` extension. Install them
+in Cargo's bin directory (`~/.cargo/bin` by default) with these commands.
 
 ```sh
 cargo install --path crates/ptouch-cli --locked
 cargo install --path crates/ptouch-gui --locked
+cargo install --path crates/ptouch-server --locked
 ```
 
 ## Run from source
@@ -50,8 +55,9 @@ See [Bluetooth printing](bluetooth.md) for pairing and model restrictions.
 ```sh
 nix build          # build ptouch-gui
 nix run .#ptouch -- --help
+nix run .#ptouch-server -- --help
 nix develop        # dev shell
-nix flake check    # cargo fmt, clippy and the workspace tests
+nix flake check    # schema lint, cargo fmt, clippy and the workspace tests
 ```
 
 On NixOS, build with your system's package set so the GUI and the system's

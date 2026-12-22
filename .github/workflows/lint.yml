@@ -30,6 +30,14 @@ jobs:
           libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
           libxkbcommon-dev libssl-dev
 
+      - name: Install Buf
+        run: cargo install --locked buf-toolchain --version 1.75.0
+
+      - name: Check RPC schema
+        run: |
+          buf lint protos
+          buf format --diff --exit-code protos
+
       - run: cargo check --workspace --all-targets --all-features --locked
 
   fmt:
@@ -57,6 +65,9 @@ jobs:
           sudo apt-get install -y libusb-1.0-0-dev libudev-dev \
           libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
           libxkbcommon-dev libssl-dev
+
+      - name: Install Buf
+        run: cargo install --locked buf-toolchain --version 1.75.0
 
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 

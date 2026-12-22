@@ -137,14 +137,14 @@ pub fn load_layer_from_reader<R: Read>(
         decode_layer_raster(&bytes, Some(format))?
     } else if bytes.starts_with(&[0x1f, 0x8b]) {
         let svg = decompress_layer_svgz(&bytes, MAX_INPUT_BYTES)?;
-        render_svg_data_with_alpha(&svg, options.target_height, true)?
+        render_svg(&svg, options.target_height, true, SvgSource::Embedded)?
     } else if bytes
         .strip_prefix(&[0xef, 0xbb, 0xbf])
         .unwrap_or(&bytes)
         .trim_ascii_start()
         .starts_with(b"<")
     {
-        render_svg_data_with_alpha(&bytes, options.target_height, true)?
+        render_svg(&bytes, options.target_height, true, SvgSource::Embedded)?
     } else {
         decode_layer_raster(&bytes, None)?
     };
@@ -226,18 +226,24 @@ pub fn load_png_from_reader<R: Read>(reader: R) -> Result<LabelBitmap> {
 /// printer resolution).
 fn load_svg_file(path: &Path, target_height: Option<u32>) -> Result<DynamicImage> {
     let svg_data = std::fs::read(path)?;
-    render_svg_data(&svg_data, target_height)
+    render_svg(&svg_data, target_height, false, SvgSource::File)
 }
 
 /// Render SVG data bytes to a `DynamicImage`.
 fn render_svg_data(data: &[u8], target_height: Option<u32>) -> Result<DynamicImage> {
-    render_svg_data_with_alpha(data, target_height, false)
+    render_svg(data, target_height, false, SvgSource::Embedded)
 }
 
-fn render_svg_data_with_alpha(
+enum SvgSource {
+    File,
+    Embedded,
+}
+
+fn render_svg(
     data: &[u8],
     target_height: Option<u32>,
     preserve_alpha: bool,
+    source: SvgSource,
 ) -> Result<DynamicImage> {
     use resvg::tiny_skia;
     use resvg::usvg;
@@ -246,6 +252,10 @@ fn render_svg_data_with_alpha(
         dpi: 180.0,
         ..usvg::Options::default()
     };
+    if matches!(source, SvgSource::Embedded) {
+        // Images supplied as bytes are self-contained, including RPC uploads.
+        opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    }
 
     let fontdb = std::sync::Arc::make_mut(&mut opt.fontdb);
     fontdb.load_system_fonts();

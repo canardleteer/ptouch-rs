@@ -75,4 +75,4 @@ rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$target
 rustc --version
 zig version
 printf 'cargo-zigbuild %s; libudev SDK %s\n' "$zigbuild_version" "$sdk"
-cargo zigbuild --release --workspace --locked --target "$target.2.17"
+cargo zigbuild --release -p ptouch-cli -p ptouch-gui --locked --target "$target.2.17"

@@ -4,6 +4,7 @@
 # Usage:
 #   nix build            # builds the default package (ptouch-gui)
 #   nix run .#ptouch     # runs the CLI
+#   nix run .#ptouch-server -- --config printers.toml
 #   nix develop          # enters the dev shell
 #   nix flake check      # runs fmt, clippy and test checks
 {
@@ -41,12 +42,15 @@
 
           # crane's filterCargoSources keeps Rust sources, TOML files and
           # Cargo.lock, so also retain embedded GUI assets and the .ptl layout
-          # examples used by CLI integration tests.
+          # examples used by CLI integration tests and the RPC schema.
           cargoSrc = lib.cleanSourceWith {
             inherit src;
             filter =
               path: type:
-              craneLib.filterCargoSources path type || lib.hasInfix "/assets/" path || lib.hasSuffix ".ptl" path;
+              craneLib.filterCargoSources path type
+              || lib.hasInfix "/assets/" path
+              || lib.hasSuffix ".ptl" path
+              || lib.hasInfix "/protos/" path;
           };
 
           # libusb1-sys (vendored) probes libudev with pkg-config, so the build
@@ -58,7 +62,10 @@
             inherit version;
             pname = "ptouch-rs";
             strictDeps = true;
-            nativeBuildInputs = [ pkgs.pkg-config ];
+            nativeBuildInputs = [
+              pkgs.pkg-config
+              pkgs.buf
+            ];
             buildInputs = buildDeps;
           };
 
@@ -139,10 +146,25 @@
               };
             }
           );
+
+          ptouch-server = craneLib.buildPackage (
+            commonArgs
+            // {
+              inherit cargoArtifacts;
+              pname = "ptouch-server";
+              cargoBuildExtraArgs = "--package ptouch-server";
+              doCheck = false;
+              postInstall = installUdevRule;
+              meta = metaCommon // {
+                description = "Connect RPC server for Brother P-Touch label printers";
+                mainProgram = "ptouch-server";
+              };
+            }
+          );
         in
         {
           packages = {
-            inherit ptouch-cli ptouch-gui;
+            inherit ptouch-cli ptouch-gui ptouch-server;
             default = ptouch-gui;
           };
 
@@ -155,6 +177,10 @@
               type = "app";
               program = lib.getExe ptouch-gui;
             };
+            ptouch-server = {
+              type = "app";
+              program = lib.getExe ptouch-server;
+            };
             default = {
               type = "app";
               program = lib.getExe ptouch-gui;
@@ -162,7 +188,13 @@
           };
 
           checks = {
-            inherit ptouch-cli ptouch-gui;
+            inherit ptouch-cli ptouch-gui ptouch-server;
+            proto = pkgs.runCommand "ptouch-proto-check" { nativeBuildInputs = [ pkgs.buf ]; } ''
+              buf lint ${src + "/protos"}
+              buf format --diff --exit-code ${src + "/protos"}
+              buf build ${src + "/protos"}
+              touch "$out"
+            '';
             # crane appends -fmt, -clippy and -test to the common pname
             fmt = craneLib.cargoFmt (
               commonArgs
@@ -199,6 +231,7 @@
             packages = [
               pkgs.pkg-config
               pkgs.rust-analyzer
+              pkgs.buf
             ];
             buildInputs = buildDeps ++ guiRuntimeLibs;
             # Lets `cargo run -p ptouch-gui` find the dlopened GUI libraries
@@ -212,7 +245,7 @@
     in
     {
       overlays.default = final: _prev: {
-        inherit ((perPkgs final).packages) ptouch-cli ptouch-gui;
+        inherit ((perPkgs final).packages) ptouch-cli ptouch-gui ptouch-server;
       };
 
       packages = forEachSystem (system: (perSystem system).packages);

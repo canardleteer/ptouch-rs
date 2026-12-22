@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+syntax = "proto3";
+
+package ptouch.v1alpha1;
+
+service PrinterService {
+  rpc ListPrinters(ListPrintersRequest) returns (ListPrintersResponse);
+  rpc GetPrinterStatus(GetPrinterStatusRequest) returns (GetPrinterStatusResponse);
+  rpc Print(PrintRequest) returns (PrintResponse);
+  rpc PrintStream(stream PrintStreamRequest) returns (PrintStreamResponse);
+}
+
+enum PrinterTransport {
+  PRINTER_TRANSPORT_UNSPECIFIED = 0;
+  PRINTER_TRANSPORT_USB = 1;
+  PRINTER_TRANSPORT_USBPRINT = 2;
+  PRINTER_TRANSPORT_BLUETOOTH = 3;
+  PRINTER_TRANSPORT_NETWORK = 4;
+}
+
+message Printer {
+  string id = 1;
+  string name = 2;
+  PrinterTransport transport = 3;
+}
+
+message ListPrintersRequest {}
+
+message ListPrintersResponse {
+  repeated Printer printers = 1;
+}
+
+message GetPrinterStatusRequest {
+  string printer_id = 1;
+}
+
+enum PrinterState {
+  PRINTER_STATE_UNSPECIFIED = 0;
+  PRINTER_STATE_READY = 1;
+  PRINTER_STATE_BUSY = 2;
+  PRINTER_STATE_NOT_READY = 3;
+  PRINTER_STATE_STATUS_UNAVAILABLE = 4;
+}
+
+message PrinterCapabilities {
+  bool chain = 1;
+  bool precut = 2;
+  bool half_cut = 3;
+  bool quality_modes = 4;
+}
+
+message Media {
+  double width_mm = 1;
+  string type = 2;
+  string tape_color = 3;
+  string text_color = 4;
+}
+
+message GetPrinterStatusResponse {
+  Printer printer = 1;
+  string model = 2;
+  PrinterState state = 3;
+  string detail = 4;
+  uint32 dpi = 5;
+  uint32 raster_width_px = 6;
+  optional uint32 printable_width_px = 7;
+  Media media = 8;
+  PrinterCapabilities capabilities = 9;
+}
+
+enum PrintQuality {
+  PRINT_QUALITY_UNSPECIFIED = 0;
+  PRINT_QUALITY_STANDARD = 1;
+  PRINT_QUALITY_HIGH = 2;
+  PRINT_QUALITY_DRAFT = 3;
+}
+
+message PrintOptions {
+  optional uint32 copies = 1;
+  bool chain = 2;
+  bool precut = 3;
+  bool half_cut = 4;
+  PrintQuality quality = 5;
+}
+
+enum TextAlignment {
+  TEXT_ALIGNMENT_UNSPECIFIED = 0;
+  TEXT_ALIGNMENT_LEFT = 1;
+  TEXT_ALIGNMENT_CENTER = 2;
+  TEXT_ALIGNMENT_RIGHT = 3;
+}
+
+enum Binarization {
+  BINARIZATION_UNSPECIFIED = 0;
+  BINARIZATION_AUTO = 1;
+  BINARIZATION_THRESHOLD = 2;
+  BINARIZATION_DITHER = 3;
+}
+
+message AdHocOptions {
+  repeated string text_lines = 1;
+  string font = 2;
+  optional float font_size_pt = 3;
+  uint32 margin_px = 4;
+  TextAlignment alignment = 5;
+  Binarization binarization = 6;
+}
+
+message AdHocLabel {
+  AdHocOptions options = 1;
+  bytes image = 2;
+}
+
+message TemplateOptions {
+  map<string, string> values = 1;
+  bool allow_missing = 2;
+}
+
+message LayoutLabel {
+  TemplateOptions template = 1;
+  oneof document {
+    string ptl = 2;
+    bytes lbx = 3;
+  }
+}
+
+message RasterProfile {
+  uint32 dpi = 1;
+  uint32 printable_width_px = 2;
+}
+
+message PackedRaster {
+  RasterProfile profile = 1;
+  // Full-print-head Brother raster lines, concatenated in print order. Each
+  // line represents one column along the tape, padded to raster_width_px.
+  bytes lines = 2;
+}
+
+message PrintRequest {
+  string printer_id = 1;
+  PrintOptions options = 2;
+  oneof content {
+    AdHocLabel ad_hoc = 3;
+    LayoutLabel layout = 4;
+    PackedRaster packed_raster = 5;
+  }
+}
+
+message PrintStreamHeader {
+  string printer_id = 1;
+  PrintOptions options = 2;
+  uint64 payload_size = 3;
+  oneof content {
+    AdHocOptions image = 4;
+    TemplateOptions ptl = 5;
+    TemplateOptions lbx = 6;
+    RasterProfile packed_raster = 7;
+  }
+}
+
+message PrintStreamRequest {
+  oneof part {
+    PrintStreamHeader header = 1;
+    bytes chunk = 2;
+  }
+}
+
+enum PrintOutcome {
+  PRINT_OUTCOME_UNSPECIFIED = 0;
+  PRINT_OUTCOME_COMPLETED = 1;
+  PRINT_OUTCOME_SUBMITTED_UNCONFIRMED = 2;
+  PRINT_OUTCOME_INTERRUPTED = 3;
+}
+
+message PrintResult {
+  PrintOutcome outcome = 1;
+  uint32 confirmed_copies = 2;
+  string detail = 3;
+}
+
+message PrintResponse {
+  PrintResult result = 1;
+}
+
+message PrintStreamResponse {
+  PrintResult result = 1;
+}

@@ -67,6 +67,9 @@ jobs:
     - name: Check platform core and examples
       run: cargo clippy -p ptouch-core --all-targets --all-features --locked --target ${{ matrix.target }} -- -D warnings
 
+    - name: Install Buf
+      run: cargo install --locked buf-toolchain --version 1.75.0
+
     - name: Build
       run: cargo build --workspace --locked --verbose --target ${{ matrix.target }}
 

@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "ptouch-server"
+description = "Connect RPC server for Brother P-Touch label printers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+buffa = { version = "0.9.2", features = ["json"] }
+bytes = "1"
+clap = { version = "4.5", features = ["derive", "env"] }
+connectrpc = { version = "0.10", default-features = false, features = ["json", "server"] }
+log = "0.4"
+env_logger = "0.11"
+futures-util = "0.3"
+ptouch-core = { path = "../ptouch-core" }
+ptouch-render = { path = "../ptouch-render" }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync"] }
+toml = "1.1"
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+ptouch-core = { path = "../ptouch-core", features = ["bluetooth"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+serde_json = "1"
+
+[dev-dependencies]
+connectrpc = { version = "0.10", default-features = false, features = ["client"] }
+
+[build-dependencies]
+connectrpc-build = "0.10"
