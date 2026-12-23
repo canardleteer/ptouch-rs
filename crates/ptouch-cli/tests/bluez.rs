@@ -152,6 +152,32 @@ fn cli_discovers_serial_ports_and_checks_status_identity() {
     assert_eq!(peer.read(&mut [0]).unwrap(), 0);
 }
 
+#[test]
+fn doctor_exports_paired_printers_without_connecting() {
+    let bluez = Bluez::start();
+    let (output, _) = result(bluez.cli(&["doctor", "--toml"]), true);
+    let config: toml::Table = toml::from_str(&output).unwrap();
+    let printers = config["printers"].as_array().unwrap();
+    let bluetooth: Vec<_> = printers
+        .iter()
+        .filter(|printer| printer["connection"]["type"].as_str() == Some("bluetooth"))
+        .map(|printer| {
+            (
+                printer["name"].as_str().unwrap(),
+                printer["connection"]["address"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        bluetooth,
+        [
+            ("PT-D610BT1234", ADDRESS),
+            ("PT-P710BT5678", "AA:BB:CC:DD:EE:03"),
+        ]
+    );
+    assert!(bluez.registration.lock().unwrap().is_none());
+}
+
 fn usb_page(port: &str, options: protocol::JobOptions) -> Vec<u8> {
     let printer = device::find_device(device::BROTHER_VENDOR_ID, 0x20e1).unwrap();
     let mut layout =

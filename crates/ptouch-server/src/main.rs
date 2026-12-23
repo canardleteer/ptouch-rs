@@ -15,12 +15,19 @@ pub(crate) use ptouch::v1alpha1 as pb;
 use pb::PrinterServiceExt;
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    #[cfg(windows)]
+    if let Some(code) = ptouch_core::usbprint::run_worker_from_args() {
+        std::process::exit(code);
+    }
+
     #[cfg(target_os = "macos")]
     if printer::macos::run_if_helper()? {
         return Ok(());
     }
 
     let cli = config::Cli::parse();
+    #[cfg(windows)]
+    ptouch_core::usbprint::configure_worker(std::env::current_exe()?)?;
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let config = config::Config::load(&cli.config)?;
     let count = config.printers.len();

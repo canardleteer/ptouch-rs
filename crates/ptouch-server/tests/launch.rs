@@ -2,6 +2,17 @@
 
 use std::process::Command;
 
+#[cfg(windows)]
+#[test]
+fn launches_usbprint_worker_before_parsing_server_arguments() {
+    let output = Command::new(env!("CARGO_BIN_EXE_ptouch-server"))
+        .arg("--ptouch-usbprint-worker")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+}
+
 #[test]
 fn arguments_override_environment() {
     let dir = tempfile::tempdir().unwrap();

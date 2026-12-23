@@ -539,14 +539,12 @@ fn run_native_helper(args: &[String]) -> Result<(), String> {
 
     match args.first().map(String::as_str) {
         Some("list") => {
-            for device in BluetoothDevice::paired_devices().map_err(|e| e.to_string())? {
-                if device.name.to_ascii_uppercase().starts_with("PT-P300BT") {
-                    println!(
-                        "{}\t{}",
-                        device.address,
-                        device.name.replace(['\t', '\n'], " ")
-                    );
-                }
+            for device in BluetoothDevice::paired_printers().map_err(|e| e.to_string())? {
+                println!(
+                    "{}\t{}",
+                    device.address,
+                    device.name.replace(['\t', '\n'], " ")
+                );
             }
             Ok(())
         }

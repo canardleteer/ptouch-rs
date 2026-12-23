@@ -3536,7 +3536,9 @@ dependencies = [
  "log",
  "ptouch-core",
  "ptouch-render",
+ "serde",
  "serde_json",
+ "toml",
  "zbus",
 ]
 

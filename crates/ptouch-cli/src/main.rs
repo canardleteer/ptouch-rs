@@ -35,6 +35,7 @@ use ptouch_render::raster;
 use ptouch_render::text::{TextAlign, TextRenderer};
 
 mod launch_help;
+mod printer_toml;
 
 // ---------------------------------------------------------------------------
 // CLI argument definitions
@@ -68,6 +69,9 @@ enum Commands {
         /// Also test open/claim/release without detaching drivers or sending commands
         #[arg(long)]
         probe: bool,
+        /// Emit printers.toml entries for supported USB and paired Bluetooth printers
+        #[arg(long, conflicts_with_all = ["json", "probe"])]
+        toml: bool,
     },
     /// List supported paired printers on Linux or all paired devices on macOS
     BluetoothList,
@@ -574,7 +578,14 @@ fn main() {
 
     match cli.command {
         Commands::List => execute_list(),
-        Commands::Doctor { json, probe } => {
+        Commands::Doctor { toml: true, .. } => match printer_toml::discover() {
+            Ok(config) => print!("{config}"),
+            Err(error) => {
+                eprintln!("Cannot serialize printer configuration: {error}");
+                process::exit(1);
+            }
+        },
+        Commands::Doctor { json, probe, .. } => {
             let report = ptouch_core::diagnostics::doctor(probe);
             if json {
                 match serde_json::to_string_pretty(&report) {
@@ -2496,9 +2507,19 @@ mod tests {
                 .command,
             Commands::Doctor {
                 json: true,
-                probe: true
+                probe: true,
+                toml: false,
             }
         ));
+        assert!(matches!(
+            Cli::try_parse_from(["ptouch", "doctor", "--toml"])
+                .unwrap()
+                .command,
+            Commands::Doctor { toml: true, .. }
+        ));
+        for flag in ["--json", "--probe"] {
+            assert!(Cli::try_parse_from(["ptouch", "doctor", "--toml", flag]).is_err());
+        }
         assert!(Cli::try_parse_from(["ptouch", "info", "--usb", "1:5"]).is_ok());
         assert!(
             Cli::try_parse_from([

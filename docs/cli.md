@@ -7,6 +7,19 @@ From the extracted Windows ZIP folder, use `.\cli\ptouch.exe` in place of `ptouc
 Printing uses USB by default. You can also select a [Bluetooth printer](bluetooth.md)
 or a [PT-P900W over Wi-Fi](#pt-p900w-over-wi-fi).
 
+## Discover printers
+
+Use `ptouch doctor` for attached USB printers and `ptouch bluetooth-list` for
+paired Bluetooth devices on Linux or macOS. The Bluetooth printer backends use
+Classic Bluetooth over RFCOMM. `ptouch list` shows the catalog of supported models.
+
+Generate a [server configuration](server.md#configure-printers) from attached USB
+and supported paired Bluetooth printers.
+
+```sh
+ptouch doctor --toml > printers.toml
+```
+
 ## Print and export
 
 For offline text or image export, use `-o` with `-w` to set the printable height in pixels.

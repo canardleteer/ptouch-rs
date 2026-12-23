@@ -8,9 +8,17 @@ Clients can use Connect with binary Protobuf or ProtoJSON.
 
 ## Configure printers
 
-Save a `printers.toml` file with one entry per physical printer. IDs are stable
-client-facing names. Use `ptouch doctor` to look up the USB bus, device address,
-VID, and PID. Update the address if it changes after reconnecting the printer.
+Discover connected USB printers and supported paired Bluetooth printers and
+write a starter configuration.
+
+```sh
+ptouch doctor --toml > printers.toml
+```
+
+The command writes TOML to stdout and discovery errors to stderr. Keep one
+entry per physical printer if it appears under multiple connection types. Pick
+stable client-facing IDs and update USB locations when addresses change on
+reconnect. Add Wi-Fi printers by IP as shown below.
 
 ```toml
 [[printers]]

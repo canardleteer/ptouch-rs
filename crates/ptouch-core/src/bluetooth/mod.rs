@@ -94,6 +94,22 @@ impl BluetoothDevice {
         })
     }
 
+    /// List supported paired printers without connecting to them.
+    ///
+    /// Call from the main thread on macOS. Only paired PT-P300BT devices are
+    /// included on macOS. Linux uses the same inventory as [`Self::paired_devices`].
+    pub fn paired_printers() -> Result<Vec<PairedBluetoothDevice>> {
+        Self::paired_devices().map(|devices| {
+            devices
+                .into_iter()
+                .filter(|device| {
+                    !cfg!(target_os = "macos")
+                        || device.name.to_ascii_uppercase().starts_with("PT-P300BT")
+                })
+                .collect()
+        })
+    }
+
     /// Open an already-paired printer by its colon-separated Bluetooth address.
     ///
     /// Call from the main thread on macOS. On Linux the address must match a
